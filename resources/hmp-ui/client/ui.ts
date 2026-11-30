@@ -84,7 +84,8 @@ function createUiClient(options: UiClientOptions): HmpUiClient & {
     let notificationsVisible = false;
     // The contest strip, like notifications, shows without focus; one waiting for the page is kept here.
     let contestVisible = false;
-    let pendingContest: (HmpUiContest & { keyLabel?: string }) | null = null;
+    let pendingContest: (HmpUiContest & { keyLabel?: string; version?: number }) | null = null;
+    let contestVersion = 0;
     let retryCount = 0;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let transitionTimer: ReturnType<typeof setTimeout> | null = null;
@@ -123,11 +124,13 @@ function createUiClient(options: UiClientOptions): HmpUiClient & {
         });
         web.on(view, "response", onPageResponse);
         web.on(view, "change", onPageChange);
-        // The page is idle once its last toast has gone and its contest strip, if any, has closed.
-        web.on(view, "idle", () => {
+        // The page is idle once its last toast has gone and its contest strip, if any, has closed. It names the last
+        // strip it had seen: an idle from a strip that timed out must not hide a newer one already on its way.
+        web.on(view, "idle", (raw?: unknown) => {
             notificationsVisible = false;
-            contestVisible = false;
-            if (!active && !transitionTimer) web.hideView(view);
+            const seen = Number(parse(raw).contest);
+            if (!Number.isFinite(seen) || seen >= contestVersion) contestVisible = false;
+            if (!active && !transitionTimer && !contestVisible) web.hideView(view);
         });
         return true;
     }
@@ -145,11 +148,11 @@ function createUiClient(options: UiClientOptions): HmpUiClient & {
         catch (_) { return key.toUpperCase(); }
     }
 
-    function presentContest(contest: HmpUiContest & { keyLabel?: string }): void {
+    function presentContest(contest: HmpUiContest & { keyLabel?: string; version?: number }): void {
         if (!ensureView() || !ready) { pendingContest = contest; return; }
         contestVisible = true;
         web.showView(view);
-        web.emit(view, "contest", contest);
+        web.emit(view, "contest", { ...contest, version: ++contestVersion });
     }
 
     function showContest(contest: HmpUiContest | null): boolean {

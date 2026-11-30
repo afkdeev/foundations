@@ -130,7 +130,8 @@ if (await UI.progress(player, { label: "Brewing Wiggenweld…", duration: 5000, 
 
 A contest strip is a thin bar at the bottom of the screen for a two-sided struggle, such as a wand
 clash: the viewer's name on the left, the opponent's on the right, a tug bar between them, and under it
-a key hint or the result. It never takes focus or the pointer, so the game keeps its controls. Each
+a key hint or the result. It never takes focus or the pointer, so the game keeps its controls, and it
+sits under the dimmed overlay of any dialog that opens meanwhile. Each
 update moves the bar with a short transition (none for players who ask for reduced motion), and the
 strip closes itself after `timeoutMs` without one, so a resource that stops updating leaves nothing on
 screen. `close(player)` leaves it alone; `contest(player, null)` closes it.

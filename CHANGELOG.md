@@ -136,7 +136,8 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 - `hmp-ui` contest strips: `contest(player, strip)` on the server, `contest(strip)` on the client, show
   a thin Arcanum bar at the bottom of the screen for a two-sided struggle, the viewer's name always on
   the left, a tug bar driven by `value` (0-1) between the names, and under it a key hint or the result
-  (`won`, `lost` or `draw`, with an optional detail line). It never takes focus or the pointer, follows
+  (`won`, `lost` or `draw`, with an optional detail line). It never takes focus or the pointer, sits
+  under the overlay of a dialog that opens meanwhile, follows
   each update with a short transition that reduced motion turns off, names its key by the player's
   keyboard layout through `Key.getLabel`, and closes itself after `timeoutMs` without an update
   (10 s, or 4 s once there is a result). `contest(player, null)` closes it; `close(player)` leaves it.

@@ -387,7 +387,7 @@ test("client contest strips stay unfocused, name keys by layout and outlive dial
     assert.strictEqual(ui.receiveContest(JSON.stringify({ left: "A", right: "B", value: 0.7, key: "e", hint: "Press to push" })), true);
     assert.strictEqual(page.length, 0);
     handlers.get("ready")?.();
-    assert.deepStrictEqual(page.at(-1), { name: "contest", payload: { left: "A", right: "B", value: 0.7, title: undefined, key: "e", keyLabel: "[e]", hint: "Press to push", result: undefined, detail: undefined, timeoutMs: 10000 } });
+    assert.deepStrictEqual(page.at(-1), { name: "contest", payload: { left: "A", right: "B", value: 0.7, title: undefined, key: "e", keyLabel: "[e]", hint: "Press to push", result: undefined, detail: undefined, timeoutMs: 10000, version: 1 } });
     assert.strictEqual(focused, 0);
     assert.strictEqual(ui.status().contestVisible, true);
     // Closing dialogs leaves the strip on screen.
@@ -398,7 +398,12 @@ test("client contest strips stay unfocused, name keys by layout and outlive dial
     assert.strictEqual(ui.receiveContest({ left: "", right: "B" }), false);
     assert.strictEqual(ui.receiveContest("null"), true);
     assert.deepStrictEqual(page.at(-1), { name: "contest", payload: null });
-    handlers.get("idle")?.();
+    // An idle the page sent before it saw the newest strip leaves that strip, and the view, alone.
+    ui.receiveContest({ left: "A", right: "B", value: 0.4 });
+    handlers.get("idle")?.(JSON.stringify({ contest: 1 }));
+    assert.strictEqual(ui.status().contestVisible, true);
+    assert.strictEqual(hidden, 0);
+    handlers.get("idle")?.(JSON.stringify({ contest: 2 }));
     assert.strictEqual(ui.status().contestVisible, false);
     assert.strictEqual(hidden, 1);
     // A client resource can show one too; a layout table that throws falls back to the key's own name.

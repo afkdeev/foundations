@@ -74,6 +74,10 @@ assert.match(page, /id="contest"/);
 assert.match(page, /#contest \{[^}]*pointer-events:none/);
 assert.match(page, /@media \(prefers-reduced-motion: reduce\) \{.*#contest\.open,#contest\.leave/);
 assert.match(page, /addEventListener\("contest"/);
+// The strip sits under the dialog overlay, and the page's idle names the last strip it saw.
+assert.match(page, /#contest \{[^}]*z-index:5;/);
+assert.match(page, /#overlay \{[^}]*z-index:10;/);
+assert.match(page, /send\("idle",\{contest:contestSeen\}\)/);
 const inlineScript = page.match(/<script>([\s\S]*)<\/script>/)?.[1];
 assert.ok(inlineScript);
 new Function(inlineScript);
