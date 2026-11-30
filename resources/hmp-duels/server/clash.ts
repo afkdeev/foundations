@@ -1,4 +1,5 @@
 import type { HmpActivities, HmpActivityInvitation, HmpActivitySession } from "../../hmp-activities/types";
+import type { HmpPvp, HmpPvpHit } from "../../hmp-pvp/types";
 import type { HmpDuelChallenge, HmpDuelClashConfig, HmpDuelClashEvent, HmpDuelClashReason, HmpDuelClashes, HmpDuelPlayer } from "../types";
 import type { ClashLink, ClashView } from "./internal";
 
@@ -88,10 +89,8 @@ interface ClashDependencies<P extends HmpDuelPlayer> {
     /** Holds a player where they stand for `ms` (player.hold); false when the host refused. */
     hold(playerId: number, ms: number): boolean;
     release(playerId: number): void;
-    /** The player's damage-taken multiplier (player.damageTakenMultiplier); null on a host without one. */
-    damageTaken?(playerId: number): number | null;
-    /** player.setDamageTakenMultiplier; null restores the native 1. */
-    setDamageTaken?(playerId: number, multiplier: number | null): void;
+    /** hmp-pvp: while stunned, a player takes no hit from another player. */
+    pvp?: HmpPvp;
     /** One bucket per challenger: false refuses another offer for now (hmp-lib rateLimit). */
     allowOffer?(challengerId: number): boolean;
     character?(playerId: number): { id: number; name: string } | null;
@@ -145,8 +144,6 @@ function createClashService<P extends HmpDuelPlayer>(dependencies: Dependencies<
     // Keyed by character where there is one, so switching player slots does not reset it.
     const cooldowns = new Map<string, number>();
     const stuns = new Map<number, ReturnType<typeof setTimeout>>();
-    // A stunned player's damage-taken multiplier from before the stun, to give back.
-    const shields = new Map<number, number>();
     // Challenger>target pairs resting after a declined or expired offer.
     const offerRests = new Map<string, number>();
     const step = 0.5 / config.pushesToWin;
@@ -239,14 +236,7 @@ function createClashService<P extends HmpDuelPlayer>(dependencies: Dependencies<
         const pending = stuns.get(playerId); if (pending) unschedule(pending);
         // The server's hold pins them; their client also stops its own input until the stun ends.
         dependencies.hold(playerId, ms);
-        // A stunned player cannot defend themselves, so nobody else may finish them meanwhile.
-        if (!shields.has(playerId)) {
-            const previous = dependencies.damageTaken?.(playerId);
-            if (typeof previous === "number" && Number.isFinite(previous)) {
-                shields.set(playerId, previous);
-                try { dependencies.setDamageTaken?.(playerId, 0); } catch (_) { shields.delete(playerId); }
-            }
-        }
+        // While it lasts, the hmp-pvp rule below refuses every player's hit on them.
         dependencies.emit(player, "hmp-duels:clash:stun", { seconds });
         stuns.set(playerId, schedule(() => unstun(playerId), ms));
     }
@@ -255,20 +245,16 @@ function createClashService<P extends HmpDuelPlayer>(dependencies: Dependencies<
         const pending = stuns.get(playerId); if (!pending) return;
         unschedule(pending); stuns.delete(playerId);
         dependencies.release(playerId);
-        unshield(playerId);
         const player = dependencies.player(playerId);
         if (player) dependencies.emit(player, "hmp-duels:clash:stun", { seconds: 0 });
     }
 
-    // Gives back the multiplier from before the stun, unless another resource has set its own since.
-    function unshield(playerId: number): void {
-        if (!shields.has(playerId)) return;
-        const previous = shields.get(playerId)!;
-        shields.delete(playerId);
-        try {
-            if (dependencies.damageTaken?.(playerId) === 0) dependencies.setDamageTaken?.(playerId, previous === 1 ? null : previous);
-        } catch (_) { /* left while stunned */ }
-    }
+    // A stunned player cannot defend themselves, so no other player may hit them until the stun ends. Only PvP hits
+    // are refused: the game's creatures, falls and the rest still apply, so a stun is no shelter from the world.
+    const disposeGuard = !available || !dependencies.pvp ? null : dependencies.pvp.policy.register({
+        id: "clash-stun", resource: "hmp-duels", priority: 1100,
+        decide(hit: Readonly<HmpPvpHit>) { return stuns.has(hit.victimId) ? false : undefined; },
+    });
 
     // The loser loses a share of their maximum health, never the last point of it. setHealth is absolute, so the
     // clash never sets more than the latest health it knows: a stale reading must not heal.
@@ -305,10 +291,12 @@ function createClashService<P extends HmpDuelPlayer>(dependencies: Dependencies<
         if (clash.connectedAt !== null || winner) {
             for (const side of [clash.a, clash.b]) if (config.cooldownSeconds > 0) cooldowns.set(sideKey(side), now() + config.cooldownSeconds * 1000);
         }
-        // Only a clash fought out to its end hurts and stuns; a player who left or fell takes nothing more.
+        // A clash fought out or given up costs the loser health; a player who left or fell takes nothing more. Only
+        // one pushed out with beams that met stuns both: a forfeit stuns nobody, so two friends cannot buy each
+        // other a stun's protection from a fight by offering and forfeiting at once.
         const decided = winner && loser && (reason === "push" || reason === "forfeit");
         const healthLost = decided ? wound(loser.playerId) : 0;
-        if (decided) { stun(winner.playerId); stun(loser.playerId); }
+        if (decided && reason === "push" && clash.connectedAt !== null) { stun(winner.playerId); stun(loser.playerId); }
         for (const side of [clash.a, clash.b]) {
             const player = dependencies.player(side.playerId); if (!player) continue;
             const opponent = side === clash.a ? clash.b : clash.a;
@@ -358,6 +346,10 @@ function createClashService<P extends HmpDuelPlayer>(dependencies: Dependencies<
         // Everything is checked again: the world may have moved on while the invitation waited.
         const refused = refusal(a, b);
         if (refused) throw new Error(refused);
+        // The challenger's own offer is a session too; any other activity of either one refuses the clash.
+        for (const player of [a, b]) {
+            if (activities.sessions.forPlayer(player).some((entry) => entry.id !== session.id)) throw new Error(`${player.nickname} is busy with another activity`);
+        }
         const side = (player: P): Side => {
             const character = dependencies.character?.(Number(player.id));
             const valid = character && Number.isSafeInteger(character.id) && character.id > 0;
@@ -399,6 +391,7 @@ function createClashService<P extends HmpDuelPlayer>(dependencies: Dependencies<
         const resting = offerRestLeft(Number(challenger.id), Number(target.id));
         if (resting > 0) throw new Error(`${target.nickname} turned down your last clash; wait ${resting} s before offering again`);
         if (dependencies.allowOffer && !dependencies.allowOffer(Number(challenger.id))) throw new Error("You are offering clashes too fast; wait a moment");
+        if (activities.sessions.forPlayer(challenger).length) throw new Error("Leave your current activity before offering a clash");
         if (activities.sessions.forPlayer(target).length) throw new Error(`${target.nickname} is already in an activity`);
         let session: HmpActivitySession | null = null;
         try {
@@ -520,7 +513,7 @@ function createClashService<P extends HmpDuelPlayer>(dependencies: Dependencies<
     async function disconnected(player: P): Promise<void> {
         const id = Number(player.id);
         const pending = stuns.get(id); if (pending) unschedule(pending);
-        stuns.delete(id); shields.delete(id);
+        stuns.delete(id);
         const clash = clashes.get(id); if (!clash) return;
         await finish(clash, clash.a.playerId === id ? clash.b.playerId : clash.a.playerId, "disconnect");
     }
@@ -530,6 +523,7 @@ function createClashService<P extends HmpDuelPlayer>(dependencies: Dependencies<
         state = "stopped";
         for (const clash of [...new Set(clashes.values())]) await finish(clash, null, "cancelled", { complete: false });
         for (const id of [...stuns.keys()]) unstun(id);
+        disposeGuard?.();
         if (dispose) await dispose();
         clashes.clear(); cooldowns.clear(); offerRests.clear();
     }

@@ -1,6 +1,7 @@
 import assert = require("node:assert");
 import activityModule = require("../../hmp-activities/server/service");
 import rateLimitModule = require("../../hmp-lib/shared/rate-limit");
+import pvpModule = require("../../hmp-pvp/server/service");
 import clashModule = require("../server/clash");
 import type { HmpDuelClashEvent, HmpDuelPlayer } from "../types";
 import type { ClashView } from "../server/internal";
@@ -17,7 +18,7 @@ const makePlayer = (id: number, x = id * 300, area = "Hogwarts"): Player => ({
     location() { return { areaId: this.area, regionId: "GreatHall" }; },
 });
 
-function harness(options: { host?: boolean; config?: Record<string, unknown>; damage?: boolean; offers?: number } = {}) {
+function harness(options: { host?: boolean; config?: Record<string, unknown>; offers?: number } = {}) {
     // Players 1-3 stand 3 m apart in a row; 4 is in another area, 5 in another world, 6 far away, 7 too close to 1.
     const players = [makePlayer(1), makePlayer(2), makePlayer(3), makePlayer(4, 1200, "Overland"), { ...makePlayer(5), virtualWorld: 2 }, makePlayer(6, 50_000), makePlayer(7, 400)];
     const byId = (id: number) => players.find((entry) => entry.id === id && entry.connected !== false) || null;
@@ -37,8 +38,10 @@ function harness(options: { host?: boolean; config?: Record<string, unknown>; da
     const config = clashConfig(options.config || {});
     // Characters hmp-core has already let go of (a player who quit).
     const unloaded = new Set<number>();
-    const damage = new Map<number, number>([[1, 1], [2, 0.5], [3, 1]]);
-    const damageSets: Array<[number, number | null]> = [];
+    // The host's PvP policy, as hmp-pvp installs it: open-world hits are allowed unless a rule says otherwise.
+    let hostPolicy: ((hit: Record<string, unknown>) => unknown) | null = null;
+    const pvp = pvpModule.createPvpService({ defaultDecision: "allow", initialLethalMode: false, install: (fn) => { hostPolicy = fn as never; }, clearPolicy: () => { hostPolicy = null; }, vitals: () => null, applyMode: () => undefined });
+    const hit = (casterId: number, victimId: number) => hostPolicy!({ casterId, victimId, spellId: 1, spell: "BasicCast", damage: 10, duration: 0, victimHp: 100 });
     const notices: Array<[number, string]> = [];
     const hooks: { vitals?: (id: number) => { hp: number; max: number; ageMs?: number } | null } = {};
     const offers = rateLimitModule.create<number>({ limit: options.offers ?? 100, windowMs: 30_000, now: () => clock });
@@ -62,8 +65,7 @@ function harness(options: { host?: boolean; config?: Record<string, unknown>; da
         setHealth: (id, hp) => { const entry = health.get(id); if (!entry) return false; entry.hp = hp; return true; },
         hold: (id, ms) => { holds.push([id, ms]); return true; },
         release: (id) => { released.push(id); },
-        damageTaken: (id) => options.damage === false ? null : damage.get(id) ?? 1,
-        setDamageTaken: (id, multiplier) => { damageSets.push([id, multiplier]); damage.set(id, multiplier ?? 1); },
+        pvp: pvp as never,
         allowOffer: (id) => offers.allow(id),
         character: (id) => unloaded.has(id) ? null : { id: id * 10, name: `Character ${id}` },
         emit: (player, event, payload) => emitted.push({ player: player.id, event, payload }),
@@ -88,7 +90,7 @@ function harness(options: { host?: boolean; config?: Record<string, unknown>; da
     // Presses spaced past the rate limit.
     const press = (player: Player, count: number) => { let counted = 0; for (let i = 0; i < count; i++) { advance(config.minPushIntervalMs); if (clashes.push(player)) counted++; } return counted; };
     const settle = () => new Promise((resolve) => setImmediate(resolve));
-    return { players, activities, clashes, config, timers, links, emitted, views, health, holds, released, finished, warnings, advance, runTimers, start, press, settle, unloaded, damage, damageSets, notices, hooks };
+    return { players, activities, clashes, config, timers, links, emitted, views, health, holds, released, finished, warnings, advance, runTimers, start, press, settle, unloaded, notices, hooks, hit, activityService: activities };
 }
 
 async function inviteAndRefusals(): Promise<void> {
@@ -101,7 +103,7 @@ async function inviteAndRefusals(): Promise<void> {
     assert.strictEqual(invitations[0].activityId, CLASH_ACTIVITY);
     assert.strictEqual(h.links.length, 0, "nothing links before the target accepts");
     // One clash at a time: the challenger's session is exclusive.
-    await assert.rejects(h.clashes.challenge(p1, p3), /exclusive activity/);
+    await assert.rejects(h.clashes.challenge(p1, p3), /Leave your current activity/);
     assert.strictEqual(await h.clashes.accept(p2), true);
     assert.strictEqual(h.activities.sessions.get(challenge.sessionId)?.state, "running");
     assert.strictEqual(h.links.length, 1);
@@ -271,7 +273,9 @@ async function departures(): Promise<void> {
     const stopping = harness();
     link = await stopping.start();
     link.connected = true;
-    await stopping.clashes.forfeit(stopping.players[1]);
+    link.ratio = 1 - 0.5 / 30;
+    stopping.press(stopping.players[0], 1);
+    await stopping.settle();
     const running = await stopping.start(stopping.players[2], stopping.players[6]);
     await stopping.clashes.stop();
     assert.deepStrictEqual(running.ended, [null]);
@@ -357,31 +361,41 @@ async function reviewFixes(): Promise<void> {
     assert.strictEqual(unclear.finished.length, 0);
     assert.strictEqual(unclear.clashes.status().live, 0);
 
-    // Stunned players take no damage from anyone; each gets back the multiplier they had, unless another resource set
-    // its own meanwhile.
-    const shield = harness();
-    link = await shield.start();
+    // A forfeit stuns nobody and guards nobody: offering and forfeiting at once buys no protection from a fight.
+    const quick = harness();
+    link = await quick.start();
     link.connected = true;
-    await shield.clashes.forfeit(shield.players[1]);
-    assert.deepStrictEqual([shield.damage.get(1), shield.damage.get(2)], [0, 0]);
-    shield.damage.set(1, 0.7);
-    shield.runTimers((timer) => timer.ms === 4000);
-    assert.deepStrictEqual([shield.damage.get(1), shield.damage.get(2)], [0.7, 0.5]);
-    assert.deepStrictEqual(shield.damageSets, [[1, 0], [2, 0], [2, 0.5]]);
-    // A multiplier of 1 is given back as the host's native value.
-    const native = harness();
-    link = await native.start(native.players[0], native.players[2]);
+    await quick.clashes.forfeit(quick.players[1]);
+    assert.deepStrictEqual(quick.holds, []);
+    assert.ok(!quick.emitted.some((entry) => entry.event === "hmp-duels:clash:stun"));
+    assert.notStrictEqual(quick.hit(3, 2), false);
+    assert.notStrictEqual(quick.hit(3, 1), false);
+    assert.strictEqual(quick.finished[0].healthLost, 50, "a forfeit still costs the loser");
+    // A pushed win stuns both, and no player may hit them until the stun ends; nobody else is guarded.
+    const guard = harness();
+    link = await guard.start();
     link.connected = true;
-    await native.clashes.forfeit(native.players[2]);
-    native.runTimers((timer) => timer.ms === 4000);
-    assert.deepStrictEqual(native.damageSets, [[1, 0], [3, 0], [1, null], [3, null]]);
-    // A host without the multiplier is left alone.
-    const bare = harness({ damage: false });
-    link = await bare.start();
-    link.connected = true;
-    await bare.clashes.forfeit(bare.players[1]);
-    bare.runTimers((timer) => timer.ms === 4000);
-    assert.deepStrictEqual(bare.damageSets, []);
+    link.ratio = 1 - 0.5 / 30;
+    guard.press(guard.players[0], 1);
+    await guard.settle();
+    assert.deepStrictEqual(guard.holds, [[1, 4000], [2, 4000]]);
+    assert.strictEqual(guard.hit(3, 1), false);
+    assert.strictEqual(guard.hit(3, 2), false);
+    assert.strictEqual(guard.hit(1, 2), false);
+    assert.notStrictEqual(guard.hit(1, 3), false);
+    guard.runTimers((timer) => timer.ms === 4000);
+    assert.notStrictEqual(guard.hit(3, 1), false);
+    assert.notStrictEqual(guard.hit(3, 2), false);
+    // Stopping the resource takes its rule away with it.
+    await guard.clashes.stop();
+    assert.notStrictEqual(guard.hit(3, 1), false);
+
+    // A challenger busy with another activity may not offer a clash.
+    const busy = harness();
+    busy.activityService.definitions.register({ id: "test:busy", resource: "test", label: "Busy", minimumPlayers: 1, maximumPlayers: 4, exclusive: false, scope: "global" } as never);
+    await busy.activityService.sessions.create(busy.players[0], "test:busy", {});
+    await assert.rejects(busy.clashes.challenge(busy.players[0], busy.players[1]), /Leave your current activity/);
+    await assert.rejects(busy.clashes.challenge(busy.players[1], busy.players[0]), /already in an activity/);
 
     // Offers: one bucket per challenger.
     const spam = harness({ offers: 2 });

@@ -69,7 +69,7 @@ lock and meet at a clash point between their wands. The beams, the clips and the
 
 An offer is a private `hmp-activities` invitation, as a duel's challenge is, in its own exclusive
 `duel:clash` activity scoped to the same game area and virtual world, so nobody is in a duel and a
-clash at once. The server checks both players again when the target accepts: both connected and up,
+clash at once. Neither the challenger nor the target may be in any other activity. The server checks both players again when the target accepts: both connected and up,
 neither already in a wand link or resting from the last clash, in the same game area and virtual world,
 and between 1.5 m (the game's own minimum) and `maxDistance` apart. Then it starts the link, and both
 players face each other while the beams reach out. If the check fails after the target accepted, the
@@ -92,19 +92,20 @@ the left, the opponent's on the right, the clash point as a tug bar between them
 key, named by the player's own keyboard layout, or the result and the health it cost. The server drives
 the strip (at most ten updates a second while presses land) and it closes itself after the result.
 
-The winner's beam surges into the loser, who loses `loserHealthShare` of their maximum health (a
-quarter by default) but never the last point of it: the clash is never lethal. Both are then stunned
-for `stunSeconds`: the server holds each where they stand (`player.hold`, which also ends by itself),
-and each client stops its own input (`LocalPlayer.stopPlayerInput`) until the server lets go. The host
-has no stun of its own, so this is the closest it offers. A stunned player cannot defend themselves, so
-for the stun they take no damage from anyone (`player.setDamageTakenMultiplier(0)`), and then get back
-the multiplier they had, unless another resource has set its own meanwhile; a host without the
-multiplier leaves them open. The health comes from `Pvp.getVitals`: a reading older than 1.5 s is
-logged, and the clash never sets more than the latest health it knows, so a stale reading cannot heal.
-`/clash forfeit` hands the win to the opponent with the same cost. A player who leaves or falls
-mid-clash loses it, without further health loss or stun; when the game ends the link first, the
-decision waits a tick for hmp-duels' own disconnect or death event. After any clash whose beams met,
-or that has a winner (a forfeit, a departure or a fall before the beams meet included), both characters
+The winner's beam surges into the loser, who loses `loserHealthShare` of their maximum health (a quarter
+by default) but never the last point of it: the clash is never lethal. When the clash was pushed out,
+with beams that met, both are then stunned for `stunSeconds`: the server holds each where they stand
+(`player.hold`, which also ends by itself), and each client stops its own input
+(`LocalPlayer.stopPlayerInput`) until the server lets go. The host has no stun of its own, so this is
+the closest it offers. A stunned player cannot defend themselves, so an `hmp-pvp` rule refuses every
+other player's hit on them until the stun ends; the game's creatures, falls and the rest still apply, so
+a stun is no shelter from the world. The health comes from `Pvp.getVitals`: a reading older than 1.5 s
+is logged, and the clash never sets more than the latest health it knows, so a stale reading cannot
+heal. `/clash forfeit` hands the win to the opponent with the same health cost, but stuns nobody, so two
+players cannot offer and forfeit at once to buy themselves the stun's protection. A player who leaves or
+falls mid-clash loses it, without further health loss or stun; when the game ends the link first, the
+decision waits a tick for hmp-duels' own disconnect or death event. After any clash whose beams met, or
+that has a winner (a forfeit, a departure or a fall before the beams meet included), both characters
 rest `cooldownSeconds` before another. The rest belongs to the character the clash began with, so
 quitting and coming back does not skip it. Stopping `hmp-duels` lets every link go and every stunned
 player up.

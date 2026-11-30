@@ -330,10 +330,6 @@ declare global {
         readonly gearTraits?: boolean;
         /** false strips the traits of this player's worn gear; null restores server.json's `mod.gearTraits`. */
         setGearTraits?(on: boolean | null): void;
-        /** The multiplier set by setDamageTakenMultiplier; 1 when native. */
-        readonly damageTakenMultiplier?: number;
-        /** Scales the damage this player takes from NPCs and other players; falls and drowning are untouched. 0 takes none; null restores 1. */
-        setDamageTakenMultiplier?(multiplier: number | null): void;
         readonly appearanceRevision?: number;
         getLook?(): HogwartsMpLook | null;
         setLook?(look: HogwartsMpLook | string, callback?: HogwartsMpAppearanceCallback): number;

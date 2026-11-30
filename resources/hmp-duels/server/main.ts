@@ -135,14 +135,8 @@ const clashes = createClashService<HmpDuelPlayer>({
         catch (_) { return false; }
     },
     release: (id) => { try { PlayerManager.getById(id)?.release?.(CLASH_HOLD); } catch (_) { /* left while stunned */ } },
-    // A host without the multiplier (before HogwartsMP 1.9) leaves stunned players as open as anyone.
-    damageTaken: (id) => {
-        const player = PlayerManager.getById(id);
-        if (typeof player?.setDamageTakenMultiplier !== "function") return null;
-        const value = Number(player.damageTakenMultiplier ?? 1);
-        return Number.isFinite(value) ? value : 1;
-    },
-    setDamageTaken: (id, multiplier) => { PlayerManager.getById(id)?.setDamageTakenMultiplier?.(multiplier); },
+    // The stun's guard is an hmp-pvp rule: no player may hit a stunned one.
+    pvp,
     allowOffer: (id) => clashOffers.allow(id),
     character: (id) => characterOf(id),
     emit: (player, event, payload) => player.emit(event, JSON.stringify(payload)),
