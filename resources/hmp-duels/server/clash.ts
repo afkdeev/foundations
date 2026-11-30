@@ -249,11 +249,12 @@ function createClashService<P extends HmpDuelPlayer>(dependencies: Dependencies<
         if (player) dependencies.emit(player, "hmp-duels:clash:stun", { seconds: 0 });
     }
 
-    // A stunned player cannot defend themselves, so no other player may hit them until the stun ends. Only PvP hits
+    // A stunned player cannot defend themselves, so no other player may hit them until the stun ends; nor may they hit
+    // anyone, a spell still in flight included, while nobody can hit back. Only PvP hits
     // are refused: the game's creatures, falls and the rest still apply, so a stun is no shelter from the world.
     const disposeGuard = !available || !dependencies.pvp ? null : dependencies.pvp.policy.register({
         id: "clash-stun", resource: "hmp-duels", priority: 1100,
-        decide(hit: Readonly<HmpPvpHit>) { return stuns.has(hit.victimId) ? false : undefined; },
+        decide(hit: Readonly<HmpPvpHit>) { return stuns.has(hit.victimId) || stuns.has(hit.casterId) ? false : undefined; },
     });
 
     // The loser loses a share of their maximum health, never the last point of it. setHealth is absolute, so the

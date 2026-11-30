@@ -98,17 +98,17 @@ with beams that met, both are then stunned for `stunSeconds`: the server holds e
 (`player.hold`, which also ends by itself), and each client stops its own input
 (`LocalPlayer.stopPlayerInput`) until the server lets go. The host has no stun of its own, so this is
 the closest it offers. A stunned player cannot defend themselves, so an `hmp-pvp` rule refuses every
-other player's hit on them until the stun ends; the game's creatures, falls and the rest still apply, so
-a stun is no shelter from the world. The health comes from `Pvp.getVitals`: a reading older than 1.5 s
-is logged, and the clash never sets more than the latest health it knows, so a stale reading cannot
-heal. `/clash forfeit` hands the win to the opponent with the same health cost, but stuns nobody, so two
-players cannot offer and forfeit at once to buy themselves the stun's protection. A player who leaves or
-falls mid-clash loses it, without further health loss or stun; when the game ends the link first, the
-decision waits a tick for hmp-duels' own disconnect or death event. After any clash whose beams met, or
-that has a winner (a forfeit, a departure or a fall before the beams meet included), both characters
-rest `cooldownSeconds` before another. The rest belongs to the character the clash began with, so
-quitting and coming back does not skip it. Stopping `hmp-duels` lets every link go and every stunned
-player up.
+other player's hit on them, and theirs on anyone, until the stun ends; the game's creatures, falls and
+the rest still apply, so a stun is no shelter from the world. The health comes from `Pvp.getVitals`: a
+reading older than 1.5 s is logged, and the clash never sets more than the latest health it knows, so a
+stale reading cannot heal. `/clash forfeit` hands the win to the opponent with the same health cost, but
+stuns nobody, so two players cannot offer and forfeit at once to buy themselves the stun's protection. A
+player who leaves or falls mid-clash loses it, without further health loss or stun; when the game ends
+the link first, the decision waits a tick for hmp-duels' own disconnect or death event. After any clash
+whose beams met, or that has a winner (a forfeit, a departure or a fall before the beams meet included),
+both characters rest `cooldownSeconds` before another. The rest belongs to the character the clash began
+with, so quitting and coming back does not skip it. Stopping `hmp-duels` lets every link go and every
+stunned player up.
 
 Every clash with a winner raises `hmp:duels:clashed` on the server, with both player and character ids,
 the reason (`push`, `forfeit`, `disconnect` or `died`), the health the loser lost, the presses counted

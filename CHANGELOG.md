@@ -126,7 +126,7 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
   itself and reads the winner off it, so no client can name one. The loser loses `loserHealthShare` of
   their maximum health (a quarter by default) but never the last point, and never more than the latest
   health known. A clash pushed out with beams that met then stuns both for `stunSeconds` through a server
-  hold and their own client's input hold, while an `hmp-pvp` rule refuses every player's hit on them; a
+  hold and their own client's input hold, while an `hmp-pvp` rule refuses every hit on or by them; a
   forfeit stuns nobody. Both characters rest `cooldownSeconds` before another clash, kept on the
   character the clash began with. A player who
   leaves or falls mid-clash loses it with no further cost. Each player follows the clash on `hmp-ui`'s

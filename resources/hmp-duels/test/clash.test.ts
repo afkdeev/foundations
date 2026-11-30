@@ -382,10 +382,14 @@ async function reviewFixes(): Promise<void> {
     assert.strictEqual(guard.hit(3, 1), false);
     assert.strictEqual(guard.hit(3, 2), false);
     assert.strictEqual(guard.hit(1, 2), false);
-    assert.notStrictEqual(guard.hit(1, 3), false);
+    // Nor may a stunned player hit anyone meanwhile, a spell still in flight included.
+    assert.strictEqual(guard.hit(1, 3), false);
+    assert.strictEqual(guard.hit(2, 3), false);
+    assert.notStrictEqual(guard.hit(3, 4), false, "players outside the clash are left alone");
     guard.runTimers((timer) => timer.ms === 4000);
     assert.notStrictEqual(guard.hit(3, 1), false);
     assert.notStrictEqual(guard.hit(3, 2), false);
+    assert.notStrictEqual(guard.hit(1, 3), false);
     // Stopping the resource takes its rule away with it.
     await guard.clashes.stop();
     assert.notStrictEqual(guard.hit(3, 1), false);
