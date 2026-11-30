@@ -82,6 +82,11 @@ presses ahead of them from the middle, wins. Nothing a client sends can name a w
 beams have not met after `connectTimeoutSeconds` is called off; one still undecided after `maxSeconds`
 is a draw.
 
+Each player sees the clash on `hmp-ui`'s contest strip at the bottom of the screen: their own name on
+the left, the opponent's on the right, the clash point as a tug bar between them, and under it the push
+key, named by the player's own keyboard layout, or the result and the health it cost. The server drives
+the strip (at most ten updates a second while presses land) and it closes itself after the result.
+
 The winner's beam surges into the loser, who loses `loserHealthShare` of their maximum health (a
 quarter by default) but never the last point of it: the clash is never lethal. Both are then stunned
 for `stunSeconds`: the server holds each where they stand (`player.hold`, which also ends by itself),

@@ -180,11 +180,12 @@ function createClashService<P extends HmpDuelPlayer>(dependencies: Dependencies<
     function viewFor(clash: Clash, viewerId: number, result?: ClashView["result"], detail?: string): ClashView {
         const viewerIsA = viewerId === clash.a.playerId;
         const self = viewerIsA ? clash.a : clash.b, other = viewerIsA ? clash.b : clash.a;
-        let ratio = 0.5;
-        try { if (clash.link) ratio = Number(clash.link.ratio); } catch (_) { /* the link is gone */ }
+        let ratio = 0.5, connected = false;
+        try { if (clash.link) { ratio = Number(clash.link.ratio); connected = clash.link.connected; } } catch (_) { /* the link is gone */ }
         if (!Number.isFinite(ratio)) ratio = 0.5;
         const value = Math.min(1, Math.max(0, viewerIsA ? ratio : 1 - ratio));
-        return { left: self.characterName || self.nickname, right: other.characterName || other.nickname, value, ...(result ? { result } : { key: config.pushKey }), ...(detail ? { detail } : {}) };
+        const base = { left: self.characterName || self.nickname, right: other.characterName || other.nickname, value, connected: clash.connectedAt !== null || connected };
+        return result ? { ...base, result, ...(detail ? { detail } : {}) } : { ...base, key: config.pushKey };
     }
 
     function show(clash: Clash): void {
@@ -290,7 +291,8 @@ function createClashService<P extends HmpDuelPlayer>(dependencies: Dependencies<
         try { active = !!clash.link?.active; connected = !!clash.link?.connected; } catch (_) { /* the link is gone */ }
         const elapsed = now() - clash.startedAt;
         if (!active) { void finish(clash, null, "cancelled", { endLink: false }); return; }
-        if (connected && clash.connectedAt === null) clash.connectedAt = now();
+        // The strip swaps "reaching out" for the push key as soon as the beams meet.
+        if (connected && clash.connectedAt === null) { clash.connectedAt = now(); show(clash); }
         if (clash.connectedAt === null && elapsed > config.connectTimeoutSeconds * 1000) { void finish(clash, null, "timeout"); return; }
         if (elapsed > config.maxSeconds * 1000) { void finish(clash, null, "draw"); return; }
         if (now() - clash.viewedAt >= REFRESH_MS) show(clash);

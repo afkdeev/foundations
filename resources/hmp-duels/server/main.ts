@@ -136,6 +136,15 @@ const clashes = createClashService<HmpDuelPlayer>({
     character: (id) => characterOf(id),
     emit: (player, event, payload) => player.emit(event, JSON.stringify(payload)),
     notify: (player, message, tone = "inform") => { ui.notify(player, { title: "Wand clash", description: message, tone }); },
+    // hmp-ui's contest strip: the viewer on the left, the clash point as the bar, then the push key or the result.
+    view: (player, view) => {
+        try {
+            ui.contest(player, !view ? null : {
+                title: "Wand clash", left: view.left, right: view.right, value: view.value, result: view.result, detail: view.detail,
+                ...(view.result ? {} : view.connected ? { key: view.key, hint: "Press to push" } : { hint: "The beams are reaching out" }),
+            });
+        } catch (error) { logger.warn(`Could not show the clash strip: ${messageOf(error)}`); }
+    },
     finished: (event: HmpDuelClashEvent) => { Events.emit("hmp:duels:clashed", event); },
     warn: (message) => logger.warn(message),
 });

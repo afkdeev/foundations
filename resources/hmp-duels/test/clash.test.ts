@@ -132,6 +132,11 @@ async function serverDecides(): Promise<void> {
     assert.strictEqual(h.press(p1, 3), 0);
     assert.strictEqual(link.ratio, 0.5);
     link.connected = true;
+    // The strip shows "reaching out" until a tick sees the beams meet, then the push key.
+    assert.strictEqual(h.views.at(-1)?.view?.connected, false);
+    const tick = h.timers.find((timer) => !timer.cancelled && timer.ms === 500)!;
+    tick.cancelled = true; tick.handler();
+    assert.deepStrictEqual(h.views.slice(-2).map((entry) => [entry.view?.connected, entry.view?.key]), [[true, "e"], [true, "e"]]);
     // Presses closer together than minPushIntervalMs are dropped, however fast a client sends them.
     h.advance(1000);
     assert.strictEqual(h.clashes.push(p1), true);

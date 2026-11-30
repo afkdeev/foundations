@@ -89,21 +89,20 @@ clientHandlers.get("hmp-duels:end")({ result: "cancelled" });
 clientHandlers.get("hmp-duels:dodge")({ enabled: false });
 clientHandlers.get("resourceStop")("hmp-duels");
 assert.deepStrictEqual(dodgeCalls, [false, true, false, true]);
-// Wand clash: the client binds the server's push key, sends presses no faster than the server takes them, shows the
-// key by its layout label, and holds its input only while the server stuns it.
+// Wand clash: the client binds the server's push key, sends presses no faster than the server takes them, and holds
+// its input only while the server stuns it; hmp-ui's contest strip, driven by the server, shows the rest.
 const binds = [], pushes = [], inputs = [];
-global.Key = { bind: (key, state, handler) => { binds.push([key, state, handler]); return true; }, unbind: (key) => { binds.push(["unbind", key]); return true; }, getLabel: (key) => `<${key}>` };
+global.Key = { bind: (key, state, handler) => { binds.push([key, state, handler]); return true; }, unbind: (key) => { binds.push(["unbind", key]); return true; } };
 global.Events.emitServer = (name, payload) => pushes.push([name, payload]);
 global.LocalPlayer = { ...global.LocalPlayer, stopPlayerInput: () => inputs.push("stop"), restorePlayerInput: () => inputs.push("restore") };
 calls.length = 0;
 clientHandlers.get("hmp-duels:clash:start")(JSON.stringify({ opponentName: "Rival", key: "f", minPushIntervalMs: 75 }));
 assert.deepStrictEqual(binds[0].slice(0, 2), ["f", "down"]);
-assert.ok(calls.some((value) => String(value).includes("press <f>")));
+assert.deepStrictEqual(calls, [], "the strip, not a game notice, shows the clash");
 binds[0][2](); binds[0][2]();
 assert.deepStrictEqual(pushes, [["hmp-duels:clash:push", undefined]]);
 clientHandlers.get("hmp-duels:clash:end")(JSON.stringify({ result: "lost", opponentName: "Rival", healthLost: 50 }));
 assert.deepStrictEqual(binds.at(-1), ["unbind", "f"]);
-assert.ok(calls.some((value) => String(value).includes("-50 health")));
 clientHandlers.get("hmp-duels:clash:stun")(JSON.stringify({ seconds: 4 }));
 clientHandlers.get("hmp-duels:clash:stun")(JSON.stringify({ seconds: 4 }));
 clientHandlers.get("hmp-duels:clash:stun")(JSON.stringify({ seconds: 0 }));

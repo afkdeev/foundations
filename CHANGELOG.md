@@ -125,7 +125,8 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
   their maximum health (a quarter by default) but never the last point; both are then stunned for
   `stunSeconds` through a server hold and their own client's input hold, and both characters rest
   `cooldownSeconds` before another clash. A player who leaves or falls mid-clash loses it with no further
-  cost. Every clash with a winner raises `hmp:duels:clashed`, and the new `clash` export offers clashes
+  cost. Each player follows the clash on `hmp-ui`'s contest strip: their own name on the left, the clash
+  point as a tug bar, then the push key or the result. Every clash with a winner raises `hmp:duels:clashed`, and the new `clash` export offers clashes
   for other resources. `clash` in `data/hmp-duels.json` sets every value or turns the mode off. It needs
   HogwartsMP `1.9` or newer for `WandLink`; an older host keeps the mode off with one warning.
 - `hmp-ui` contest strips: `contest(player, strip)` on the server, `contest(strip)` on the client, show

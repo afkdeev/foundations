@@ -99,17 +99,9 @@ Events.on("hmp-duels:clash:start", (raw: unknown) => {
     unbindClash();
     try { if (Key.bind(key, "down", pushClash) !== false) clashKey = key; }
     catch (error) { console.warn(`[hmp-duels] could not bind the clash key '${key}': ${String(error)}`); }
-    let label = key.toUpperCase();
-    try { label = Key.getLabel(key) || label; } catch (_) { /* an older layout table; the key's own name */ }
-    Game.notify(`Wand clash with ${String(payload.opponentName || "your opponent")}: press ${label} to push`);
 });
-Events.on("hmp-duels:clash:end", (raw: unknown) => {
-    unbindClash();
-    const payload = parse(raw); const result = String(payload.result || "draw");
-    const opponent = String(payload.opponentName || "your opponent");
-    const lost = Number(payload.healthLost) || 0;
-    Game.notify(result === "won" ? `You overpowered ${opponent}` : result === "lost" ? `${opponent} overpowered you${lost ? ` (-${lost} health)` : ""}` : "Wand clash ended without a winner");
-});
+// hmp-ui's contest strip, driven by the server, shows the names, the clash point, the key and the result.
+Events.on("hmp-duels:clash:end", () => { unbindClash(); });
 Events.on("hmp-duels:clash:stun", (raw: unknown) => {
     const seconds = Number(parse(raw).seconds) || 0;
     setStunned(seconds > 0, seconds);

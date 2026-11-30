@@ -68,6 +68,8 @@ export interface ClashView {
     right: string;
     /** How far the viewer is winning, 0-1. */
     value: number;
+    /** Whether the beams have met, so presses count. */
+    connected: boolean;
     key?: string;
     result?: "won" | "lost" | "draw";
     detail?: string;
