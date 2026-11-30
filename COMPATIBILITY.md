@@ -68,7 +68,8 @@ preserve them:
   `beastCaptured` / `beastReleased` events (HogwartsMP `1.9` or newer), used by `hmp-beasts`; a
   build without them leaves `hmp-beasts` degraded with no bags kept.
 - server `WandLink` (`start`, `of`, `push`, `end`, `ratio`, `connected`, `active`) and the
-  `wandLinkEnded` event (HogwartsMP `1.9` or newer), with `player.setHealth`, `player.hold` and client
+  `wandLinkEnded` event (HogwartsMP `1.9` or newer), with `player.setHealth`,
+  `player.setDamageTakenMultiplier`, `player.hold` and client
   `LocalPlayer.stopPlayerInput` and `Key.getLabel`, used by the `hmp-duels` wand clash; a build without
   `WandLink` keeps the clash mode off with one warning, and duels work as before.
 

@@ -131,6 +131,10 @@ void (async () => {
   clashCommand(player, "clash status", "clash", ["status"]);
   await new Promise((resolve) => setImmediate(resolve));
   assert.ok(chat.includes("[clash] off: 0 pending, 0 live"));
+  // `/clash accept <player>` names the challenger; one it cannot find is refused, not guessed.
+  clashCommand(player, "clash accept Nobody", "clash", ["accept", "Nobody"]);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(chat.includes("[clash] Usage: /clash accept [#playerId|nickname]"));
 
   // A rating notice goes only to a player still in the character that fought: player ids get reused.
   const ratedHandlers = new Map(), ratedExports = new Map(), ratedEvents = [], ratedNotes = [];

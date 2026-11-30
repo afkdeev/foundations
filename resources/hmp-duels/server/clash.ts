@@ -26,6 +26,12 @@ const TICK_MS = 500;
 const VIEW_MS = 100;
 // The strip closes itself when it hears nothing for a while, so a quiet clash refreshes it.
 const REFRESH_MS = 2000;
+// After a declined or expired offer, the same challenger waits this long before offering the same player again.
+const OFFER_REST_MS = 30_000;
+// Health older than this may have changed since; the clash still never heals with it, and says so in the log.
+const STALE_VITALS_MS = 1500;
+// The clash point is a float: within this of a wand's end counts as there.
+const RATIO_EPSILON = 1e-6;
 
 function number(value: unknown, fallback: number, min: number, max: number, label: string, integer = true): number {
     if (value === undefined || value === null) return fallback;
@@ -37,10 +43,11 @@ function number(value: unknown, fallback: number, min: number, max: number, labe
 }
 
 /** Validates `clash` from data/hmp-duels.json against the defaults; a bad value stops the resource, as other settings do. */
-function clashConfig(raw: unknown): HmpDuelClashConfig {
+function clashConfig(raw: unknown, duelCommand?: string): HmpDuelClashConfig {
     const source = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Partial<Record<keyof HmpDuelClashConfig, unknown>> : {};
     const command = source.command === undefined ? DEFAULT_CLASH.command : String(source.command).trim().toLowerCase();
     if (!/^[a-z][a-z0-9_-]{0,31}$/.test(command)) throw new TypeError("hmp-duels clash.command must be a chat command name");
+    if (duelCommand && command === String(duelCommand).trim().toLowerCase()) throw new TypeError(`hmp-duels clash.command must differ from the duel's command '${command}'`);
     const pushKey = source.pushKey === undefined ? DEFAULT_CLASH.pushKey : String(source.pushKey).trim().toLowerCase();
     if (!/^[a-z0-9]{1,16}$/.test(pushKey)) throw new TypeError("hmp-duels clash.pushKey must be a key name such as \"e\"");
     return {
@@ -75,14 +82,21 @@ interface ClashDependencies<P extends HmpDuelPlayer> {
     linked?(player: P): boolean;
     position(player: P): Vector | null;
     dead?(player: P): boolean;
-    /** The host's view of a player's health; null when it has none yet. */
-    vitals(playerId: number): { hp: number; max: number } | null;
+    /** The host's view of a player's health (Pvp.getVitals); null when it has none yet. */
+    vitals(playerId: number): { hp: number; max: number; ageMs?: number } | null;
     setHealth(playerId: number, hp: number): boolean;
     /** Holds a player where they stand for `ms` (player.hold); false when the host refused. */
     hold(playerId: number, ms: number): boolean;
     release(playerId: number): void;
+    /** The player's damage-taken multiplier (player.damageTakenMultiplier); null on a host without one. */
+    damageTaken?(playerId: number): number | null;
+    /** player.setDamageTakenMultiplier; null restores the native 1. */
+    setDamageTaken?(playerId: number, multiplier: number | null): void;
+    /** One bucket per challenger: false refuses another offer for now (hmp-lib rateLimit). */
+    allowOffer?(challengerId: number): boolean;
     character?(playerId: number): { id: number; name: string } | null;
     emit(player: P, event: string, payload: Record<string, unknown>): void;
+    /** Tells a player something outside the strip: an offer of theirs that could not start. */
     notify(player: P, message: string, tone?: "inform" | "success" | "warning" | "error"): void;
     /** Shows, updates or (null) closes a player's contest strip (hmp-ui). */
     view?(player: P, view: ClashView | null): void;
@@ -110,6 +124,8 @@ interface Clash {
     viewedAt: number;
     lastPush: Map<number, number>;
     presses: Map<number, number>;
+    /** The game ended the link for a leaver or a fall; the decision waits a tick for hmp-duels' own events. */
+    settling: ReturnType<typeof setTimeout> | null;
 }
 
 function createClashService<P extends HmpDuelPlayer>(dependencies: Dependencies<P>): HmpDuelClashes<P> & {
@@ -129,6 +145,10 @@ function createClashService<P extends HmpDuelPlayer>(dependencies: Dependencies<
     // Keyed by character where there is one, so switching player slots does not reset it.
     const cooldowns = new Map<string, number>();
     const stuns = new Map<number, ReturnType<typeof setTimeout>>();
+    // A stunned player's damage-taken multiplier from before the stun, to give back.
+    const shields = new Map<number, number>();
+    // Challenger>target pairs resting after a declined or expired offer.
+    const offerRests = new Map<string, number>();
     const step = 0.5 / config.pushesToWin;
     let state: "ready" | "off" | "stopped" = available ? "ready" : "off";
     let dispose: (() => Promise<unknown>) | null = null;
@@ -137,6 +157,9 @@ function createClashService<P extends HmpDuelPlayer>(dependencies: Dependencies<
         const character = dependencies.character?.(playerId);
         return character && Number.isSafeInteger(character.id) && character.id > 0 ? `c:${character.id}` : `p:${playerId}`;
     };
+    // The character captured as the clash began: one who quits has already lost it to hmp-core when the clash ends.
+    const sideKey = (side: Side) => side.characterId !== null ? `c:${side.characterId}` : `p:${side.playerId}`;
+    const idOf = (player: P | number) => typeof player === "number" ? player : Number(player.id);
     const clashInvitations = (playerId: number, direction: "incoming" | "outgoing") => activities.invitations.list({ playerId, direction }).filter((invite) => invite.activityId === CLASH_ACTIVITY);
 
     function ensureReady(): void {
@@ -170,6 +193,9 @@ function createClashService<P extends HmpDuelPlayer>(dependencies: Dependencies<
             if (left > 0) return self ? `Your wand needs ${left} s before another clash` : `${player.nickname} needs ${left} s before another clash`;
         }
         if (Number(challenger.virtualWorld || 0) !== Number(target.virtualWorld || 0)) return `${target.nickname} is in another world`;
+        const areaOf = (player: P) => { try { return player.location?.()?.areaId ?? null; } catch (_) { return null; } };
+        const here = areaOf(challenger), there = areaOf(target);
+        if (here && there && here !== there) return `${target.nickname} is in another game area`;
         const gap = distance(challenger, target);
         if (gap === null) return `${target.nickname}'s position is unknown`;
         if (gap < MIN_DISTANCE) return `Step back from ${target.nickname}: wands need at least 1.5 m between them`;
@@ -213,6 +239,14 @@ function createClashService<P extends HmpDuelPlayer>(dependencies: Dependencies<
         const pending = stuns.get(playerId); if (pending) unschedule(pending);
         // The server's hold pins them; their client also stops its own input until the stun ends.
         dependencies.hold(playerId, ms);
+        // A stunned player cannot defend themselves, so nobody else may finish them meanwhile.
+        if (!shields.has(playerId)) {
+            const previous = dependencies.damageTaken?.(playerId);
+            if (typeof previous === "number" && Number.isFinite(previous)) {
+                shields.set(playerId, previous);
+                try { dependencies.setDamageTaken?.(playerId, 0); } catch (_) { shields.delete(playerId); }
+            }
+        }
         dependencies.emit(player, "hmp-duels:clash:stun", { seconds });
         stuns.set(playerId, schedule(() => unstun(playerId), ms));
     }
@@ -221,18 +255,33 @@ function createClashService<P extends HmpDuelPlayer>(dependencies: Dependencies<
         const pending = stuns.get(playerId); if (!pending) return;
         unschedule(pending); stuns.delete(playerId);
         dependencies.release(playerId);
+        unshield(playerId);
         const player = dependencies.player(playerId);
         if (player) dependencies.emit(player, "hmp-duels:clash:stun", { seconds: 0 });
     }
 
-    // The loser loses a share of their maximum health, never the last point of it.
+    // Gives back the multiplier from before the stun, unless another resource has set its own since.
+    function unshield(playerId: number): void {
+        if (!shields.has(playerId)) return;
+        const previous = shields.get(playerId)!;
+        shields.delete(playerId);
+        try {
+            if (dependencies.damageTaken?.(playerId) === 0) dependencies.setDamageTaken?.(playerId, previous === 1 ? null : previous);
+        } catch (_) { /* left while stunned */ }
+    }
+
+    // The loser loses a share of their maximum health, never the last point of it. setHealth is absolute, so the
+    // clash never sets more than the latest health it knows: a stale reading must not heal.
     function wound(playerId: number): number {
         const vitals = dependencies.vitals(playerId);
         if (!vitals || !(vitals.max > 0) || !(vitals.hp > 0) || config.loserHealthShare <= 0) return 0;
-        const before = vitals.hp;
-        const next = Math.max(1, Math.floor(before - vitals.max * config.loserHealthShare));
-        if (next >= before || !dependencies.setHealth(playerId, next)) return 0;
-        return Math.round(before - next);
+        if (Number(vitals.ageMs) > STALE_VITALS_MS) dependencies.warn?.(`Wand clash health for #${playerId} is ${Math.round(Number(vitals.ageMs))} ms old`);
+        const computed = Math.max(1, Math.floor(vitals.hp - vitals.max * config.loserHealthShare));
+        const fresh = dependencies.vitals(playerId);
+        const latest = Math.min(vitals.hp, fresh && fresh.hp > 0 ? fresh.hp : vitals.hp);
+        const next = Math.min(computed, latest);
+        if (next >= latest || !dependencies.setHealth(playerId, next)) return 0;
+        return Math.round(latest - next);
     }
 
     /** Ends a clash once: a winner (chosen here, from the link's ratio, or by a forfeit or departure) or a draw. */
@@ -241,17 +290,20 @@ function createClashService<P extends HmpDuelPlayer>(dependencies: Dependencies<
         clash.done = true;
         if (clash.tick) unschedule(clash.tick);
         if (clash.viewTimer) unschedule(clash.viewTimer);
-        clash.tick = null; clash.viewTimer = null;
+        if (clash.settling) unschedule(clash.settling);
+        clash.tick = null; clash.viewTimer = null; clash.settling = null;
         for (const side of [clash.a, clash.b]) if (clashes.get(side.playerId) === clash) clashes.delete(side.playerId);
         const winner = winnerId === clash.a.playerId ? clash.a : winnerId === clash.b.playerId ? clash.b : null;
         const loser = winner ? (winner === clash.a ? clash.b : clash.a) : null;
-        if (clash.link && options.endLink !== false) {
+        let linkActive = true;
+        try { linkActive = clash.link?.active !== false; } catch (_) { linkActive = false; }
+        if (clash.link && linkActive && options.endLink !== false) {
             try { dependencies.endLink(clash.link, winner ? dependencies.player(winner.playerId) : null); }
             catch (error) { dependencies.warn?.(`Could not end wand clash '${clash.sessionId}': ${error instanceof Error ? error.message : String(error)}`); }
         }
-        // Beams that never met were no contest: nobody rests.
+        // A clash whose beams met, or that has a winner, rests both characters; one called off before the beams met is no contest.
         if (clash.connectedAt !== null || winner) {
-            for (const side of [clash.a, clash.b]) if (config.cooldownSeconds > 0) cooldowns.set(cooldownKey(side.playerId), now() + config.cooldownSeconds * 1000);
+            for (const side of [clash.a, clash.b]) if (config.cooldownSeconds > 0) cooldowns.set(sideKey(side), now() + config.cooldownSeconds * 1000);
         }
         // Only a clash fought out to its end hurts and stuns; a player who left or fell takes nothing more.
         const decided = winner && loser && (reason === "push" || reason === "forfeit");
@@ -290,7 +342,7 @@ function createClashService<P extends HmpDuelPlayer>(dependencies: Dependencies<
         let active = false, connected = false;
         try { active = !!clash.link?.active; connected = !!clash.link?.connected; } catch (_) { /* the link is gone */ }
         const elapsed = now() - clash.startedAt;
-        if (!active) { void finish(clash, null, "cancelled", { endLink: false }); return; }
+        if (!active) { if (!clash.settling) void finish(clash, null, "cancelled", { endLink: false }); return; }
         // The strip swaps "reaching out" for the push key as soon as the beams meet.
         if (connected && clash.connectedAt === null) { clash.connectedAt = now(); show(clash); }
         if (clash.connectedAt === null && elapsed > config.connectTimeoutSeconds * 1000) { void finish(clash, null, "timeout"); return; }
@@ -319,7 +371,7 @@ function createClashService<P extends HmpDuelPlayer>(dependencies: Dependencies<
         }
         const clash: Clash = {
             sessionId: session.id, a: side(a), b: side(b), link, startedAt: now(), connectedAt: null, done: false,
-            tick: null, viewTimer: null, viewedAt: 0, lastPush: new Map(), presses: new Map(),
+            tick: null, viewTimer: null, viewedAt: 0, lastPush: new Map(), presses: new Map(), settling: null,
         };
         clashes.set(clash.a.playerId, clash); clashes.set(clash.b.playerId, clash);
         for (const [self, other] of [[a, clash.b], [b, clash.a]] as const) {
@@ -329,10 +381,24 @@ function createClashService<P extends HmpDuelPlayer>(dependencies: Dependencies<
         clash.tick = schedule(() => tick(clash), TICK_MS);
     }
 
+    function offerRestLeft(fromId: number, toId: number): number {
+        const key = `${fromId}>${toId}`;
+        const left = (offerRests.get(key) || 0) - now();
+        if (left <= 0) { offerRests.delete(key); return 0; }
+        return Math.ceil(left / 1000);
+    }
+
+    function restOffer(fromId: number, toId: number): void {
+        if (fromId && toId) offerRests.set(`${fromId}>${toId}`, now() + OFFER_REST_MS);
+    }
+
     async function challenge(challenger: P, target: P): Promise<HmpDuelChallenge> {
         ensureReady();
         const refused = refusal(challenger, target);
         if (refused) throw new Error(refused);
+        const resting = offerRestLeft(Number(challenger.id), Number(target.id));
+        if (resting > 0) throw new Error(`${target.nickname} turned down your last clash; wait ${resting} s before offering again`);
+        if (dependencies.allowOffer && !dependencies.allowOffer(Number(challenger.id))) throw new Error("You are offering clashes too fast; wait a moment");
         if (activities.sessions.forPlayer(target).length) throw new Error(`${target.nickname} is already in an activity`);
         let session: HmpActivitySession | null = null;
         try {
@@ -345,13 +411,20 @@ function createClashService<P extends HmpDuelPlayer>(dependencies: Dependencies<
         }
     }
 
-    async function answer(target: P, accept: boolean, reason = "declined"): Promise<boolean> {
-        if (state === "stopped") return false;
+    /** The offer from that challenger, or the newest when none is named. */
+    function pickInvitation(target: P, challenger?: P | number): HmpActivityInvitation | null {
         const invitations = clashInvitations(Number(target.id), "incoming");
-        if (invitations.length !== 1) return false;
-        const invitation = invitations[0];
+        if (challenger !== undefined && challenger !== null) return invitations.find((entry) => entry.fromPlayerId === idOf(challenger)) || null;
+        return invitations.reduce<HmpActivityInvitation | null>((newest, entry) => !newest || Date.parse(entry.createdAt) >= Date.parse(newest.createdAt) ? entry : newest, null);
+    }
+
+    async function answer(target: P, accept: boolean, reason = "declined", challenger?: P | number): Promise<boolean> {
+        if (state === "stopped") return false;
+        const invitation = pickInvitation(target, challenger);
+        if (!invitation) return false;
         if (!accept) {
             await activities.invitations.decline(target, invitation.id, reason);
+            restOffer(invitation.fromPlayerId, invitation.toPlayerId);
             if (activities.sessions.get(invitation.sessionId)) await activities.sessions.cancel(invitation.sessionId, { resource: "hmp-duels", reason });
             return true;
         }
@@ -361,6 +434,9 @@ function createClashService<P extends HmpDuelPlayer>(dependencies: Dependencies<
             await begin(running); return true;
         } catch (error) {
             if (activities.sessions.get(invitation.sessionId)) await activities.sessions.cancel(invitation.sessionId, { resource: "hmp-duels", reason: "clash acceptance failed" }).catch(() => undefined);
+            // The one who accepted hears it from the caller; the challenger, waiting, hears it here.
+            const from = dependencies.player(invitation.fromPlayerId);
+            if (from) dependencies.notify(from, `Your clash with ${target.nickname} could not start: ${error instanceof Error ? error.message : String(error)}`, "warning");
             throw error;
         }
     }
@@ -398,29 +474,40 @@ function createClashService<P extends HmpDuelPlayer>(dependencies: Dependencies<
         const ratio = dependencies.pushLink(clash.link, member, step);
         if (ratio === null || !Number.isFinite(ratio)) return false;
         clash.presses.set(id, (clash.presses.get(id) || 0) + 1);
-        if (ratio >= 1) void finish(clash, clash.a.playerId, "push");
-        else if (ratio <= 0) void finish(clash, clash.b.playerId, "push");
+        if (ratio >= 1 - RATIO_EPSILON) void finish(clash, clash.a.playerId, "push");
+        else if (ratio <= RATIO_EPSILON) void finish(clash, clash.b.playerId, "push");
         else showSoon(clash);
         return true;
     }
 
-    /** The game ended a link before this service did: a member left or fell, so the one still standing wins. */
+    /**
+     * The game ended a link before this service did. For a leaver or a fall the decision waits one tick: the host may
+     * raise wandLinkEnded before playerDisconnect or playerDied, and those name who left or fell. Only a clash still
+     * undecided then, with nobody visibly gone, is called off.
+     */
     function linkEnded(link: unknown, reason: string): void {
         const id = (value: unknown) => (value as { id?: unknown } | null)?.id;
         const clash = [...new Set(clashes.values())].find((entry) => entry.link === link || (id(entry.link) !== undefined && id(entry.link) === id(link)));
-        if (!clash || clash.done) return;
-        const gone = [clash.a, clash.b].find((side) => {
-            const player = dependencies.player(side.playerId);
-            return reason === "playerLeft" ? !player || player.connected === false : reason === "playerDied" ? !!player && !!dependencies.dead?.(player) : false;
-        });
-        const winner = gone ? (gone === clash.a ? clash.b : clash.a).playerId : null;
-        void finish(clash, winner, winner === null ? "cancelled" : reason === "playerLeft" ? "disconnect" : "died", { endLink: false });
+        if (!clash || clash.done || clash.settling) return;
+        const settle = () => {
+            clash.settling = null;
+            if (clash.done) return;
+            const gone = [clash.a, clash.b].find((side) => {
+                const player = dependencies.player(side.playerId);
+                return reason === "playerLeft" ? !player || player.connected === false : reason === "playerDied" ? !!player && !!dependencies.dead?.(player) : false;
+            });
+            const winner = gone ? (gone === clash.a ? clash.b : clash.a).playerId : null;
+            void finish(clash, winner, winner === null ? "cancelled" : reason === "playerLeft" ? "disconnect" : "died", { endLink: false });
+        };
+        if (reason === "playerLeft" || reason === "playerDied") clash.settling = schedule(settle, 0);
+        else settle();
     }
 
     async function expired(payload: unknown): Promise<void> {
         if (!payload || typeof payload !== "object" || !("invitation" in payload)) return;
         const invitation = (payload as { invitation?: HmpActivityInvitation }).invitation;
         if (!invitation || invitation.activityId !== CLASH_ACTIVITY) return;
+        restOffer(Number(invitation.fromPlayerId), Number(invitation.toPlayerId));
         if (activities.sessions.get(invitation.sessionId)) await activities.sessions.cancel(invitation.sessionId, { resource: "hmp-duels", reason: "clash expired" });
     }
 
@@ -433,7 +520,7 @@ function createClashService<P extends HmpDuelPlayer>(dependencies: Dependencies<
     async function disconnected(player: P): Promise<void> {
         const id = Number(player.id);
         const pending = stuns.get(id); if (pending) unschedule(pending);
-        stuns.delete(id);
+        stuns.delete(id); shields.delete(id);
         const clash = clashes.get(id); if (!clash) return;
         await finish(clash, clash.a.playerId === id ? clash.b.playerId : clash.a.playerId, "disconnect");
     }
@@ -444,7 +531,7 @@ function createClashService<P extends HmpDuelPlayer>(dependencies: Dependencies<
         for (const clash of [...new Set(clashes.values())]) await finish(clash, null, "cancelled", { complete: false });
         for (const id of [...stuns.keys()]) unstun(id);
         if (dispose) await dispose();
-        clashes.clear(); cooldowns.clear();
+        clashes.clear(); cooldowns.clear(); offerRests.clear();
     }
 
     if (config.enabled) {
@@ -463,8 +550,8 @@ function createClashService<P extends HmpDuelPlayer>(dependencies: Dependencies<
 
     return Object.freeze({
         challenge,
-        accept: (player: P) => answer(player, true),
-        decline: (player: P, reason?: string) => answer(player, false, reason),
+        accept: (player: P, challenger?: P | number) => answer(player, true, "accepted", challenger),
+        decline: (player: P, reason?: string, challenger?: P | number) => answer(player, false, reason, challenger),
         cancel, forfeit,
         status: () => ({
             state, pending: activities.invitations.list().filter((entry) => entry.activityId === CLASH_ACTIVITY).length,

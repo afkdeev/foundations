@@ -1,5 +1,6 @@
 import assert = require("node:assert");
 import activityModule = require("../../hmp-activities/server/service");
+import rateLimitModule = require("../../hmp-lib/shared/rate-limit");
 import clashModule = require("../server/clash");
 import type { HmpDuelClashEvent, HmpDuelPlayer } from "../types";
 import type { ClashView } from "../server/internal";
@@ -16,7 +17,7 @@ const makePlayer = (id: number, x = id * 300, area = "Hogwarts"): Player => ({
     location() { return { areaId: this.area, regionId: "GreatHall" }; },
 });
 
-function harness(options: { host?: boolean; config?: Record<string, unknown> } = {}) {
+function harness(options: { host?: boolean; config?: Record<string, unknown>; damage?: boolean; offers?: number } = {}) {
     // Players 1-3 stand 3 m apart in a row; 4 is in another area, 5 in another world, 6 far away, 7 too close to 1.
     const players = [makePlayer(1), makePlayer(2), makePlayer(3), makePlayer(4, 1200, "Overland"), { ...makePlayer(5), virtualWorld: 2 }, makePlayer(6, 50_000), makePlayer(7, 400)];
     const byId = (id: number) => players.find((entry) => entry.id === id && entry.connected !== false) || null;
@@ -34,6 +35,13 @@ function harness(options: { host?: boolean; config?: Record<string, unknown> } =
     const finished: HmpDuelClashEvent[] = [];
     const warnings: string[] = [];
     const config = clashConfig(options.config || {});
+    // Characters hmp-core has already let go of (a player who quit).
+    const unloaded = new Set<number>();
+    const damage = new Map<number, number>([[1, 1], [2, 0.5], [3, 1]]);
+    const damageSets: Array<[number, number | null]> = [];
+    const notices: Array<[number, string]> = [];
+    const hooks: { vitals?: (id: number) => { hp: number; max: number; ageMs?: number } | null } = {};
+    const offers = rateLimitModule.create<number>({ limit: options.offers ?? 100, windowMs: 30_000, now: () => clock });
     const clashes = createClashService<Player>({
         activities, config, invitationTtlSeconds: 30,
         player: byId,
@@ -50,13 +58,16 @@ function harness(options: { host?: boolean; config?: Record<string, unknown> } =
         endLink: (raw, winner) => { const link = raw as FakeLink; link.active = false; link.ended.push(winner ? winner.id : null); },
         position: (player) => player.position || null,
         dead: (player) => player.dead === true,
-        vitals: (id) => health.get(id) || null,
+        vitals: (id) => hooks.vitals ? hooks.vitals(id) : health.get(id) || null,
         setHealth: (id, hp) => { const entry = health.get(id); if (!entry) return false; entry.hp = hp; return true; },
         hold: (id, ms) => { holds.push([id, ms]); return true; },
         release: (id) => { released.push(id); },
-        character: (id) => ({ id: id * 10, name: `Character ${id}` }),
+        damageTaken: (id) => options.damage === false ? null : damage.get(id) ?? 1,
+        setDamageTaken: (id, multiplier) => { damageSets.push([id, multiplier]); damage.set(id, multiplier ?? 1); },
+        allowOffer: (id) => offers.allow(id),
+        character: (id) => unloaded.has(id) ? null : { id: id * 10, name: `Character ${id}` },
         emit: (player, event, payload) => emitted.push({ player: player.id, event, payload }),
-        notify() {},
+        notify: (player, message) => { notices.push([player.id, message]); },
         view: (player, view) => views.push({ player: player.id, view }),
         finished: (event) => finished.push(event),
         warn: (message) => warnings.push(message),
@@ -77,7 +88,7 @@ function harness(options: { host?: boolean; config?: Record<string, unknown> } =
     // Presses spaced past the rate limit.
     const press = (player: Player, count: number) => { let counted = 0; for (let i = 0; i < count; i++) { advance(config.minPushIntervalMs); if (clashes.push(player)) counted++; } return counted; };
     const settle = () => new Promise((resolve) => setImmediate(resolve));
-    return { players, activities, clashes, config, timers, links, emitted, views, health, holds, released, finished, warnings, advance, runTimers, start, press, settle };
+    return { players, activities, clashes, config, timers, links, emitted, views, health, holds, released, finished, warnings, advance, runTimers, start, press, settle, unloaded, damage, damageSets, notices, hooks };
 }
 
 async function inviteAndRefusals(): Promise<void> {
@@ -251,6 +262,7 @@ async function departures(): Promise<void> {
     fell.players[0].dead = true;
     link.active = false;
     fell.clashes.linkEnded(link, "playerDied");
+    fell.runTimers((timer) => timer.ms === 0);
     await fell.settle();
     assert.deepStrictEqual([fell.finished[0].winnerPlayerId, fell.finished[0].reason], [2, "died"]);
     assert.deepStrictEqual(link.ended, []);
@@ -284,4 +296,165 @@ async function olderHostAndConfig(): Promise<void> {
     assert.strictEqual(clashConfig({ stunSeconds: 0 }).stunSeconds, 0);
 }
 
-inviteAndRefusals().then(serverDecides).then(healthAndCooldown).then(departures).then(olderHostAndConfig).then(() => console.log("hmp-duels clash tests passed"));
+inviteAndRefusals().then(serverDecides).then(healthAndCooldown).then(departures).then(olderHostAndConfig).then(reviewFixes).then(() => console.log("hmp-duels clash tests passed"));
+
+async function reviewFixes(): Promise<void> {
+    // A player who quits mid-clash rests on their character, which hmp-core has already let go of by then.
+    const quit = harness();
+    let link = await quit.start();
+    link.connected = true;
+    quit.players[1].connected = false;
+    quit.unloaded.add(2);
+    await quit.clashes.disconnected(quit.players[1]);
+    quit.players[1].connected = true;
+    quit.unloaded.delete(2);
+    assert.strictEqual(quit.clashes.cooldown(quit.players[1]), 300, "coming back does not skip the rest");
+    await assert.rejects(quit.clashes.challenge(quit.players[1], quit.players[2]), /Your wand needs/);
+
+    // wandLinkEnded before playerDied: hmp-duels waits a tick, and the death names the loser.
+    const order = harness();
+    link = await order.start();
+    link.connected = true;
+    link.active = false;
+    order.clashes.linkEnded(link, "playerDied");
+    assert.strictEqual(order.finished.length, 0, "nothing is decided on the game's word alone");
+    // The link's own tick, meanwhile, does not call it off.
+    order.runTimers((timer) => timer.ms === 500);
+    assert.strictEqual(order.clashes.status().live, 1);
+    order.players[0].dead = true;
+    await order.clashes.died(order.players[0]);
+    order.runTimers((timer) => timer.ms === 0);
+    await order.settle();
+    assert.deepStrictEqual(order.finished.map((entry) => [entry.winnerPlayerId, entry.reason]), [[2, "died"]]);
+    // wandLinkEnded before the leaver is gone from PlayerManager: the next tick finds them gone.
+    const leave = harness();
+    link = await leave.start();
+    link.connected = true;
+    link.active = false;
+    leave.clashes.linkEnded(link, "playerLeft");
+    leave.players[1].connected = false;
+    leave.runTimers((timer) => timer.ms === 0);
+    await leave.settle();
+    assert.deepStrictEqual(leave.finished.map((entry) => [entry.winnerPlayerId, entry.reason]), [[1, "disconnect"]]);
+    // playerDisconnect first: the game's report after it changes nothing.
+    const first = harness();
+    link = await first.start();
+    link.connected = true;
+    first.players[1].connected = false;
+    await first.clashes.disconnected(first.players[1]);
+    link.active = false;
+    first.clashes.linkEnded(link, "playerLeft");
+    first.runTimers((timer) => timer.ms === 0);
+    await first.settle();
+    assert.deepStrictEqual(first.finished.map((entry) => entry.reason), ["disconnect"]);
+    // Nobody visibly gone a tick later: the clash is called off, as before.
+    const unclear = harness();
+    link = await unclear.start();
+    link.active = false;
+    unclear.clashes.linkEnded(link, "playerLeft");
+    unclear.runTimers((timer) => timer.ms === 0);
+    await unclear.settle();
+    assert.strictEqual(unclear.finished.length, 0);
+    assert.strictEqual(unclear.clashes.status().live, 0);
+
+    // Stunned players take no damage from anyone; each gets back the multiplier they had, unless another resource set
+    // its own meanwhile.
+    const shield = harness();
+    link = await shield.start();
+    link.connected = true;
+    await shield.clashes.forfeit(shield.players[1]);
+    assert.deepStrictEqual([shield.damage.get(1), shield.damage.get(2)], [0, 0]);
+    shield.damage.set(1, 0.7);
+    shield.runTimers((timer) => timer.ms === 4000);
+    assert.deepStrictEqual([shield.damage.get(1), shield.damage.get(2)], [0.7, 0.5]);
+    assert.deepStrictEqual(shield.damageSets, [[1, 0], [2, 0], [2, 0.5]]);
+    // A multiplier of 1 is given back as the host's native value.
+    const native = harness();
+    link = await native.start(native.players[0], native.players[2]);
+    link.connected = true;
+    await native.clashes.forfeit(native.players[2]);
+    native.runTimers((timer) => timer.ms === 4000);
+    assert.deepStrictEqual(native.damageSets, [[1, 0], [3, 0], [1, null], [3, null]]);
+    // A host without the multiplier is left alone.
+    const bare = harness({ damage: false });
+    link = await bare.start();
+    link.connected = true;
+    await bare.clashes.forfeit(bare.players[1]);
+    bare.runTimers((timer) => timer.ms === 4000);
+    assert.deepStrictEqual(bare.damageSets, []);
+
+    // Offers: one bucket per challenger.
+    const spam = harness({ offers: 2 });
+    const [s1, s2, s3] = spam.players;
+    await spam.clashes.challenge(s1, s2);
+    await spam.clashes.cancel(s1);
+    await spam.clashes.challenge(s1, s3);
+    await spam.clashes.cancel(s1);
+    await assert.rejects(spam.clashes.challenge(s1, s2), /too fast/);
+    // A declined offer rests that challenger against that target, and only that pair.
+    const rest = harness();
+    const [r1, r2, r3] = rest.players;
+    await rest.clashes.challenge(r1, r2);
+    assert.strictEqual(await rest.clashes.decline(r2), true);
+    await assert.rejects(rest.clashes.challenge(r1, r2), /turned down your last clash; wait 30 s/);
+    await rest.clashes.challenge(r2, r1);
+    await rest.clashes.cancel(r2);
+    rest.advance(31_000);
+    await rest.clashes.challenge(r1, r2);
+    await rest.clashes.cancel(r1);
+    // So does one left to expire.
+    const pending = await rest.clashes.challenge(r3, r2);
+    const invitation = rest.activities.invitations.list().find((entry) => entry.id === pending.invitationId)!;
+    await rest.clashes.expired({ invitation });
+    await assert.rejects(rest.clashes.challenge(r3, r2), /turned down/);
+
+    // Two offers at once: the target picks one by challenger, or takes the newest.
+    const pick = harness();
+    const [k1, k2, k3] = pick.players;
+    await pick.clashes.challenge(k1, k2);
+    await pick.clashes.challenge(k3, k2);
+    assert.strictEqual(await pick.clashes.accept(k2, k1), true);
+    assert.deepStrictEqual([pick.links[0].a, pick.links[0].b], [1, 2]);
+    const newest = harness();
+    const [n1, n2, n3] = newest.players;
+    await newest.clashes.challenge(n1, n2);
+    newest.advance(5);
+    await newest.clashes.challenge(n3, n2);
+    assert.strictEqual(await newest.clashes.accept(n2, 99), false, "no offer from that player");
+    assert.strictEqual(await newest.clashes.decline(n2, "no", n1.id), true);
+    assert.strictEqual(await newest.clashes.accept(n2), true);
+    assert.deepStrictEqual([newest.links[0].a, newest.links[0].b], [3, 2]);
+
+    // Acceptance refused after the invitation: the waiting challenger is told; the area is checked again too.
+    const moved = harness();
+    await moved.clashes.challenge(moved.players[0], moved.players[1]);
+    // hmp-activities checks the target against the session's area; hmp-duels checks the two players against each other.
+    moved.players[0].area = "Overland";
+    await assert.rejects(moved.clashes.accept(moved.players[1]), /another game area/);
+    assert.deepStrictEqual(moved.notices.map(([id]) => id), [1]);
+    assert.match(moved.notices[0][1], /could not start: .*another game area/);
+
+    // Health: a stale reading is logged, and the clash never sets more than the latest health it knows.
+    const stale = harness();
+    link = await stale.start();
+    link.connected = true;
+    const readings = [{ hp: 200, max: 200, ageMs: 2500 }, { hp: 120, max: 200, ageMs: 0 }];
+    stale.hooks.vitals = (id) => id === 2 ? readings.shift() || null : { hp: 200, max: 200 };
+    await stale.clashes.forfeit(stale.players[1]);
+    assert.strictEqual(stale.health.get(2)!.hp, 200, "no setHealth that would heal from 120 to 150");
+    assert.strictEqual(stale.finished[0].healthLost, 0);
+    assert.ok(stale.warnings.some((message) => /2500 ms old/.test(message)));
+
+    // A clash point a float's width from the end is there.
+    const edge = harness();
+    link = await edge.start();
+    link.connected = true;
+    link.ratio = 1 - 0.5 / 30 - 1e-9;
+    edge.press(edge.players[0], 1);
+    await edge.settle();
+    assert.deepStrictEqual(edge.finished.map((entry) => entry.winnerPlayerId), [1]);
+
+    // The clash command must not take the duel's.
+    assert.throws(() => clashConfig({ command: "Duel" }, "duel"), /differ from the duel's command/);
+    assert.strictEqual(clashConfig({}, "duel").command, "clash");
+}

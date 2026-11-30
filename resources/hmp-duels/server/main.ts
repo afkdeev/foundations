@@ -31,7 +31,7 @@ const countdownSeconds = Math.max(1, Math.min(10, Math.floor(Number(loaded.count
 const invitationTtlSeconds = Math.max(10, Math.min(300, Math.floor(Number(loaded.invitationTtlSeconds) || 30)));
 const koHp = Math.max(1, Math.min(100, Number(loaded.koHp) || 1));
 const rankingSettings = rankingConfig(loaded.ranking);
-const clashSettings = clashConfig(loaded.clash);
+const clashSettings = clashConfig(loaded.clash, String(loaded.command || "duel"));
 // An off ranking needs no database at all; hmp-mysql is imported only when there is something to store.
 const ranking = createRanking({ repository: rankingSettings.enabled ? createRepository(Imports.get<HmpMySQL>("hmp-mysql")) : null, migrations, config: rankingSettings });
 const rankingQueries = Hmp.rateLimit.create<number>({ limit: 5, windowMs: 5000 });
@@ -109,6 +109,8 @@ const duels = createDuelService({
 const hostLink = typeof WandLink !== "undefined" && typeof WandLink?.start === "function" ? WandLink : null;
 if (clashSettings.enabled && !hostLink) logger.warn("Wand clashes need HogwartsMP 1.9 or newer for WandLink; the clash mode is off");
 const CLASH_HOLD = "hmp-duels:clash";
+// Three offers per challenger in 30 s: enough to retry, too few to flood anyone with prompts.
+const clashOffers = Hmp.rateLimit.create<number>({ limit: 3, windowMs: 30_000 });
 const host = (player: HmpDuelPlayer) => player as unknown as HogwartsMpPlayer;
 const clashes = createClashService<HmpDuelPlayer>({
     activities, config: clashSettings, invitationTtlSeconds,
@@ -133,6 +135,15 @@ const clashes = createClashService<HmpDuelPlayer>({
         catch (_) { return false; }
     },
     release: (id) => { try { PlayerManager.getById(id)?.release?.(CLASH_HOLD); } catch (_) { /* left while stunned */ } },
+    // A host without the multiplier (before HogwartsMP 1.9) leaves stunned players as open as anyone.
+    damageTaken: (id) => {
+        const player = PlayerManager.getById(id);
+        if (typeof player?.setDamageTakenMultiplier !== "function") return null;
+        const value = Number(player.damageTakenMultiplier ?? 1);
+        return Number.isFinite(value) ? value : 1;
+    },
+    setDamageTaken: (id, multiplier) => { PlayerManager.getById(id)?.setDamageTakenMultiplier?.(multiplier); },
+    allowOffer: (id) => clashOffers.allow(id),
     character: (id) => characterOf(id),
     emit: (player, event, payload) => player.emit(event, JSON.stringify(payload)),
     notify: (player, message, tone = "inform") => { ui.notify(player, { title: "Wand clash", description: message, tone }); },
@@ -230,8 +241,15 @@ async function promptClash(target: HmpDuelPlayer, challenger: HmpDuelPlayer): Pr
         content: `${challenger.nickname} raises a wand for a clash. Your beams lock and the harder push wins; the loser loses some health, nobody dies.`,
         confirmLabel: "Accept", cancelLabel: "Decline", cancel: true, timeoutMs: invitationTtlSeconds * 1000,
     });
-    if (answer === "confirm") await clashes.accept(target);
-    else await clashes.decline(target, answer === null ? "clash expired" : "clash declined");
+    // A prompt closed without an answer (a typed /clash accept, or its time running out) decides nothing: the
+    // invitation still stands until it is answered or expires on its own.
+    if (answer === null) return;
+    try {
+        if (answer === "confirm") await clashes.accept(target, challenger);
+        else await clashes.decline(target, "clash declined", challenger);
+    } catch (error) {
+        ui.notify(target, { title: "Wand clash", description: `The clash could not start: ${messageOf(error)}`, tone: "warning" });
+    }
 }
 
 if (loaded.enableCommands !== false && clashSettings.enabled) Events.on("chatCommand", (player: HmpDuelPlayer, _message: unknown, rawCommand: unknown, rawArgs: unknown) => {
@@ -240,16 +258,22 @@ if (loaded.enableCommands !== false && clashSettings.enabled) Events.on("chatCom
     const reply = (message: string) => player.sendChat?.(`[clash] ${message}`);
     void (async () => {
         const action = String(args[0] || "").toLowerCase();
-        if (action === "accept") { ui.close(player, "clash answered"); reply(await clashes.accept(player) ? "clash accepted" : "no pending clash"); return; }
-        if (action === "decline") { ui.close(player, "clash answered"); reply(await clashes.decline(player) ? "clash declined" : "no pending clash"); return; }
+        if (action === "accept" || action === "decline") {
+            // `/clash accept <player>` answers that challenger; without one, the newest offer.
+            const from = args.length > 1 ? Hmp.player.find(args.slice(1).join(" "), player) : null;
+            if (args.length > 1 && !from) { reply(`Usage: /${clashSettings.command} ${action} [#playerId|nickname]`); return; }
+            ui.close(player, "clash answered");
+            const answered = action === "accept" ? await clashes.accept(player, from ?? undefined) : await clashes.decline(player, "clash declined", from ?? undefined);
+            reply(answered ? `clash ${action}d` : from ? `no pending clash from ${from.nickname}` : "no pending clash"); return;
+        }
         if (action === "cancel") { reply(await clashes.cancel(player) ? "clash withdrawn" : "no outgoing clash"); return; }
         if (action === "forfeit") { reply(await clashes.forfeit(player) ? "clash forfeited" : "you are not in a wand clash"); return; }
         if (action === "status") { const status = clashes.status(); reply(`${status.state}: ${status.pending} pending, ${status.live} live`); return; }
         const target = action ? Hmp.player.find(args.join(" "), player) : null;
-        if (!target || target.id === player.id) { reply(`Usage: /${clashSettings.command} <#playerId|nickname> | accept | decline | cancel | forfeit | status`); return; }
+        if (!target || target.id === player.id) { reply(`Usage: /${clashSettings.command} <#playerId|nickname> | accept [player] | decline [player] | cancel | forfeit | status`); return; }
         const challenge = await clashes.challenge(player, target);
         reply(`clash offered to ${target.nickname}; expires ${new Date(challenge.expiresAt).toLocaleTimeString()}`);
-        void promptClash(target, player).catch((error) => reply(error instanceof Error ? error.message : String(error)));
+        void promptClash(target, player).catch((error) => logger.warn(`Clash prompt failed: ${messageOf(error)}`));
     })().catch((error) => reply(error instanceof Error ? error.message : String(error)));
 });
 

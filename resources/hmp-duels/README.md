@@ -60,8 +60,8 @@ lock and meet at a clash point between their wands. The beams, the clips and the
 
 ```text
 /clash <#playerId|exact nickname>
-/clash accept
-/clash decline
+/clash accept [#playerId|nickname]
+/clash decline [#playerId|nickname]
 /clash cancel
 /clash forfeit
 /clash status
@@ -70,9 +70,14 @@ lock and meet at a clash point between their wands. The beams, the clips and the
 An offer is a private `hmp-activities` invitation, as a duel's challenge is, in its own exclusive
 `duel:clash` activity scoped to the same game area and virtual world, so nobody is in a duel and a
 clash at once. The server checks both players again when the target accepts: both connected and up,
-neither already in a wand link or resting from the last clash, in the same virtual world, and between
-1.5 m (the game's own minimum) and `maxDistance` apart. Then it starts the link, and both players face
-each other while the beams reach out.
+neither already in a wand link or resting from the last clash, in the same game area and virtual world,
+and between 1.5 m (the game's own minimum) and `maxDistance` apart. Then it starts the link, and both
+players face each other while the beams reach out. If the check fails after the target accepted, the
+waiting challenger is told why too.
+
+A player with several offers answers one by naming its challenger (`/clash accept <player>`), or the
+newest without a name. A challenger may make three offers in 30 seconds, and one whose offer was
+declined or left to expire waits 30 seconds before offering that player again.
 
 Once the beams meet (about 3.7 s later), each press of the push key (`E` by default) moves the clash
 point toward the opponent. The client sends only the press; the server drops presses closer together
@@ -91,10 +96,18 @@ The winner's beam surges into the loser, who loses `loserHealthShare` of their m
 quarter by default) but never the last point of it: the clash is never lethal. Both are then stunned
 for `stunSeconds`: the server holds each where they stand (`player.hold`, which also ends by itself),
 and each client stops its own input (`LocalPlayer.stopPlayerInput`) until the server lets go. The host
-has no stun of its own, so this is the closest it offers. `/clash forfeit` hands the win to the
-opponent with the same cost. A player who leaves or falls mid-clash loses it, without further health
-loss or stun. After any clash whose beams met, both characters rest `cooldownSeconds` before another.
-Stopping `hmp-duels` lets every link go and every stunned player up.
+has no stun of its own, so this is the closest it offers. A stunned player cannot defend themselves, so
+for the stun they take no damage from anyone (`player.setDamageTakenMultiplier(0)`), and then get back
+the multiplier they had, unless another resource has set its own meanwhile; a host without the
+multiplier leaves them open. The health comes from `Pvp.getVitals`: a reading older than 1.5 s is
+logged, and the clash never sets more than the latest health it knows, so a stale reading cannot heal.
+`/clash forfeit` hands the win to the opponent with the same cost. A player who leaves or falls
+mid-clash loses it, without further health loss or stun; when the game ends the link first, the
+decision waits a tick for hmp-duels' own disconnect or death event. After any clash whose beams met,
+or that has a winner (a forfeit, a departure or a fall before the beams meet included), both characters
+rest `cooldownSeconds` before another. The rest belongs to the character the clash began with, so
+quitting and coming back does not skip it. Stopping `hmp-duels` lets every link go and every stunned
+player up.
 
 Every clash with a winner raises `hmp:duels:clashed` on the server, with both player and character ids,
 the reason (`push`, `forfeit`, `disconnect` or `died`), the health the loser lost, the presses counted
@@ -128,7 +141,7 @@ clash.cooldown(player); // seconds before this player's character may clash agai
 ```
 
 `maxDistance` is in centimetres. `enabled: false` registers no clash activity and leaves `/clash` to
-other resources. A value out of range stops the resource at startup. The mode needs HogwartsMP `1.9` or
+other resources. `command` must differ from the duel's. A value out of range stops the resource at startup. The mode needs HogwartsMP `1.9` or
 newer for `WandLink`; on an older host it stays off, the server logs one warning, `/clash` says so,
 and duels work as before.
 

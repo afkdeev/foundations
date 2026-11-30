@@ -72,9 +72,11 @@ export interface HmpDuelClashStatus { state: "ready" | "off" | "stopped"; pendin
 
 /** The `clash` export. */
 export interface HmpDuelClashes<P = HmpDuelPlayer> {
+    /** Refused while the challenger offers too fast, or the target turned down their last offer under 30 s ago. */
     challenge(challenger: P, target: P): Promise<HmpDuelChallenge>;
-    accept(target: P): Promise<boolean>;
-    decline(target: P, reason?: string): Promise<boolean>;
+    /** Accepts that challenger's offer (a player or player id), or the newest one when none is named. */
+    accept(target: P, challenger?: P | number): Promise<boolean>;
+    decline(target: P, reason?: string, challenger?: P | number): Promise<boolean>;
     cancel(challenger: P): Promise<boolean>;
     forfeit(player: P): Promise<boolean>;
     /** Seconds before this player's character may clash again; 0 when it may. */
