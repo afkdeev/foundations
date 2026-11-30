@@ -115,6 +115,19 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
   `/duel top` and `/duel history [player]` read it in chat, as does the new `ranking` export for other
   resources. `ranking` in `data/hmp-duels.json` sets every value or turns the ranking off; with it off no
   database is imported at runtime, though the pack still requires hmp-mysql through hmp-core.
+- `hmp-duels` wand clashes, a second mode beside the duel on the game's own wand link. `/clash <player>`
+  offers one through a private `hmp-activities` invitation in its own exclusive `duel:clash` activity,
+  so a player is never in a duel and a clash at once; the server checks both players again on
+  acceptance (connected, up, same area and virtual world, 1.5 m to `maxDistance` apart, not resting).
+  Once the beams meet, each press of the push key moves the clash point toward the opponent. The client
+  sends only the press: the server drops presses faster than `minPushIntervalMs`, moves the clash point
+  itself and reads the winner off it, so no client can name one. The loser loses `loserHealthShare` of
+  their maximum health (a quarter by default) but never the last point; both are then stunned for
+  `stunSeconds` through a server hold and their own client's input hold, and both characters rest
+  `cooldownSeconds` before another clash. A player who leaves or falls mid-clash loses it with no further
+  cost. Every clash with a winner raises `hmp:duels:clashed`, and the new `clash` export offers clashes
+  for other resources. `clash` in `data/hmp-duels.json` sets every value or turns the mode off. It needs
+  HogwartsMP `1.9` or newer for `WandLink`; an older host keeps the mode off with one warning.
 
 ### Changed
 

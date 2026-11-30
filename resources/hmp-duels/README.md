@@ -52,6 +52,81 @@ Commands (a player id takes a `#`, as in `/duel #5`):
 `rank`, `top` and `history` share one bucket of five queries per player in five seconds, so a player
 cannot spam database reads from chat.
 
+## Wand clashes
+
+A wand clash is the duel's second mode: the game's own wand link (`WandLink`), where two players' beams
+lock and meet at a clash point between their wands. The beams, the clips and the sound are the game's;
+`hmp-duels` referees the contest.
+
+```text
+/clash <#playerId|exact nickname>
+/clash accept
+/clash decline
+/clash cancel
+/clash forfeit
+/clash status
+```
+
+An offer is a private `hmp-activities` invitation, as a duel's challenge is, in its own exclusive
+`duel:clash` activity scoped to the same game area and virtual world, so nobody is in a duel and a
+clash at once. The server checks both players again when the target accepts: both connected and up,
+neither already in a wand link or resting from the last clash, in the same virtual world, and between
+1.5 m (the game's own minimum) and `maxDistance` apart. Then it starts the link, and both players face
+each other while the beams reach out.
+
+Once the beams meet (about 3.7 s later), each press of the push key (`E` by default) moves the clash
+point toward the opponent. The client sends only the press; the server drops presses closer together
+than `minPushIntervalMs` and presses before the beams meet, moves the link's clash point itself, and
+reads the winner off it: the first player to drive it all the way to the other's wand, `pushesToWin`
+presses ahead of them from the middle, wins. Nothing a client sends can name a winner. A clash whose
+beams have not met after `connectTimeoutSeconds` is called off; one still undecided after `maxSeconds`
+is a draw.
+
+The winner's beam surges into the loser, who loses `loserHealthShare` of their maximum health (a
+quarter by default) but never the last point of it: the clash is never lethal. Both are then stunned
+for `stunSeconds`: the server holds each where they stand (`player.hold`, which also ends by itself),
+and each client stops its own input (`LocalPlayer.stopPlayerInput`) until the server lets go. The host
+has no stun of its own, so this is the closest it offers. `/clash forfeit` hands the win to the
+opponent with the same cost. A player who leaves or falls mid-clash loses it, without further health
+loss or stun. After any clash whose beams met, both characters rest `cooldownSeconds` before another.
+Stopping `hmp-duels` lets every link go and every stunned player up.
+
+Every clash with a winner raises `hmp:duels:clashed` on the server, with both player and character ids,
+the reason (`push`, `forfeit`, `disconnect` or `died`), the health the loser lost, the presses counted
+for each side and how long the beams were locked. Draws and called-off clashes raise nothing.
+
+```js
+Events.on("hmp:duels:clashed", ({ winnerPlayerId, loserPlayerId, reason, healthLost }) => { /* ... */ });
+const clash = Imports.get("hmp-duels").clash;
+await clash.challenge(player, target); // then clash.accept(target)
+clash.cooldown(player); // seconds before this player's character may clash again
+```
+
+`clash` in `data/hmp-duels.json` (all optional):
+
+```json
+{
+  "clash": {
+    "enabled": true,
+    "command": "clash",
+    "maxDistance": 1200,
+    "pushesToWin": 30,
+    "minPushIntervalMs": 75,
+    "connectTimeoutSeconds": 10,
+    "maxSeconds": 120,
+    "loserHealthShare": 0.25,
+    "stunSeconds": 4,
+    "cooldownSeconds": 300,
+    "pushKey": "e"
+  }
+}
+```
+
+`maxDistance` is in centimetres. `enabled: false` registers no clash activity and leaves `/clash` to
+other resources. A value out of range stops the resource at startup. The mode needs HogwartsMP `1.9` or
+newer for `WandLink`; on an older host it stays off, the server logs one warning, `/clash` says so,
+and duels work as before.
+
 ## Ranking
 
 Every duel that began and has a winner is recorded against both duelists' characters, and the ones that
