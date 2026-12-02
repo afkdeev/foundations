@@ -68,6 +68,8 @@ function createInteractService<P extends HmpInteractPlayer>(dependencies: Intera
     const nearby = new Map<number, Map<string, number>>();
     /** Players whose client was sent a snapshot since their last scan: a restarted client has no list, so it is sent again. */
     const resendNearby = new Set<number>();
+    /** During a scan, each followed entity as resolved once for every player; null outside a scan. */
+    let scanResolved: Map<string, ReturnType<InteractEntities["resolve"]>> | null = null;
     let warnedEntities = false;
     let entityTimer: unknown;
     let revision = 0;
@@ -109,9 +111,16 @@ function createInteractService<P extends HmpInteractPlayer>(dependencies: Intera
         const followed = definition.entity;
         if (!followed) return definition.position || null;
         if (!entityPrompts || (followed.kind === "player" && followed.id === Number(player.id))) return null;
+        // A scan measures every player against every followed entity; the host lists a kind's entities on each
+        // resolve, so a scan resolves each entity once.
+        const key = `${followed.kind}:${followed.id}`;
         let found: ReturnType<InteractEntities["resolve"]> = null;
-        try { found = dependencies.entities?.resolve(followed.kind, followed.id) || null; }
-        catch (_) { return null; }
+        if (scanResolved?.has(key)) found = scanResolved.get(key) || null;
+        else {
+            try { found = dependencies.entities?.resolve(followed.kind, followed.id) || null; }
+            catch (_) { found = null; }
+            scanResolved?.set(key, found);
+        }
         const position = found?.position;
         if (!position || ![position.x, position.y, position.z].every((value) => Number.isFinite(Number(value)))) return null;
         if (Number(found?.virtualWorld || 0) !== Number(player.virtualWorld || 0)) return null;
@@ -418,6 +427,12 @@ function createInteractService<P extends HmpInteractPlayer>(dependencies: Intera
     function scanEntities(): number {
         if (stopped || !entityPrompts) return 0;
         const followed = [...interactions.values()].filter((definition) => definition.entity);
+        scanResolved = new Map();
+        try { return scanPlayers(followed); }
+        finally { scanResolved = null; }
+    }
+
+    function scanPlayers(followed: HmpInteractionDefinition<P>[]): number {
         let sent = 0;
         for (const player of dependencies.players()) {
             const owner = Number(player?.id);

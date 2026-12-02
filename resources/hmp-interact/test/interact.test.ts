@@ -591,6 +591,7 @@ function movingSetup(options: { entityPrompts?: boolean; resolver?: boolean } = 
     let uses = 0;
     let ticks = 0;
     let cleared = false;
+    let resolves = 0;
     const warnings: unknown[] = [];
     const service = createInteractService<TestPlayer>({
         core: { characters: { active: () => null }, groups: { has: async () => true } } as never,
@@ -598,7 +599,7 @@ function movingSetup(options: { entityPrompts?: boolean; resolver?: boolean } = 
         ui: { notify: () => true, context: async () => null, progress: async () => true } as never,
         players: () => [first, second],
         events: { emit() {} },
-        entities: options.resolver === false ? undefined : { resolve: (kind, id) => live.get(`${kind}:${id}`) || null },
+        entities: options.resolver === false ? undefined : { resolve: (kind, id) => { resolves++; return live.get(`${kind}:${id}`) || null; } },
         entityPrompts: options.entityPrompts,
         entityScanMs: 250,
         timers: { setInterval: () => { ticks++; return 1; }, clearInterval: () => { cleared = true; } },
@@ -610,7 +611,7 @@ function movingSetup(options: { entityPrompts?: boolean; resolver?: boolean } = 
     const snapshot = (player: TestPlayer) => JSON.parse(String(player.messages.filter((message) => message.event === "hmp-interact:snapshot").at(-1)?.payload)) as { interactions: Array<Record<string, unknown>> };
     return {
         service, first, second, live, near, snapshot, warnings,
-        uses: () => uses, ticks: () => ticks, cleared: () => cleared,
+        uses: () => uses, ticks: () => ticks, cleared: () => cleared, resolves: () => resolves,
         handler: () => { uses++; },
         advance(milliseconds: number) { clock += milliseconds; },
     };
@@ -692,6 +693,20 @@ test("tells each player which moving interactions are near only when that change
     state.service.unregister("trade.7");
     assert.strictEqual(state.cleared(), true, "the timer stops with the last one");
     assert.strictEqual(state.service.scanEntities(), 0);
+});
+
+test("a scan resolves each followed entity once, however many players it measures", () => {
+    const state = movingSetup();
+    state.live.set("npc:42", { position: { x: 100, y: 0, z: 0 } });
+    state.service.register({ id: "cart", resource: "test", label: "Browse", entity: { kind: "npc", id: 42 }, radius: 250, handler: state.handler });
+    const before = state.resolves();
+    state.service.scanEntities();
+    assert.strictEqual(state.resolves() - before, 1);
+    assert.deepStrictEqual(state.near(state.first).at(-1)?.near, [{ id: "cart", distance: 100 }]);
+    assert.deepStrictEqual(state.near(state.second).at(-1)?.near, [{ id: "cart", distance: 100 }]);
+    state.live.set("npc:42", { position: { x: 400, y: 0, z: 0 } });
+    state.service.scanEntities();
+    assert.deepStrictEqual(state.near(state.first).at(-1)?.near, [], "the next scan resolves it afresh");
 });
 
 test("moving interactions stay inert when configured off or on a host that cannot resolve entities", async () => {
