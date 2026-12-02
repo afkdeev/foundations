@@ -902,6 +902,11 @@ declare global {
         lockControls(locked: boolean): void;
         areControlsLocked(): boolean;
         notify(message: string): void;
+        /**
+         * Takes a key the game uses away from it, so a `Key.bind` handler sees its presses and the game does not; one hold
+         * per resource and key, dropped when the resource stops and on disconnect. ArcaneMP `1.16` or newer.
+         */
+        setKeySwallowed?(key: string, swallowed: boolean): void;
     };
     const Key: {
         bind(key: string, state: "down" | "up" | "both", handler: (key: string, state: "down" | "up") => void): boolean;
@@ -937,8 +942,11 @@ declare global {
         clearVelocity(): boolean;
         /** Skips the next landing's fall damage and measures a fall from here, as the game does after a teleport past 1 m. */
         resetFall(): boolean;
-        /** Seats the player exactly on a floor-level point, held there with collision on until released; `false` while it cannot. */
-        anchor(at: { x: number; y: number; z: number; yaw?: number; camera?: boolean }): boolean;
+        /**
+         * Seats the player exactly on a floor-level point, held there with collision on until released; `false` while it cannot.
+         * `seated: true` also refuses the player's spells and Protego until the anchor ends (ArcaneMP `1.16` or newer).
+         */
+        anchor(at: { x: number; y: number; z: number; yaw?: number; camera?: boolean; seated?: boolean }): boolean;
         /** Ends an anchor, standing up at a floor-level `exit` or in place; `anchorReleased` follows. */
         releaseAnchor(exit?: { x: number; y: number; z: number; yaw?: number }): boolean;
         /** Plays an AnimSequence on the local body, replicated as state; `loop: false, hold: true` holds its last frame, `""` clears it. */

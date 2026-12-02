@@ -116,6 +116,8 @@ export interface HmpInteractionSeat {
     clip?: string;
     /** Floor-level point to stand up at, clear of a table; omitted, the player stands up in place. Within `radius`. */
     exit?: HmpInteractVector3;
+    /** `false` lets the seated player cast; by default spells and Protego are refused while seated (ArcaneMP 1.16 or newer). */
+    seated?: boolean;
 }
 
 /** The kinds of entity an interaction can follow, as the client's `Hud.showPromptOn` names them. */

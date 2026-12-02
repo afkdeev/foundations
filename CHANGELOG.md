@@ -164,6 +164,17 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
   `character` or `seat`. `"entityPrompts": false` in `data/hmp-interact.json` (or
   `HMP_INTERACT_ENTITY_PROMPTS=false`) keeps them registered but inert. It needs ArcaneMP `1.16` for
   `Hud.showPromptOn`; an older client shows no prompt for them, and fixed zones work as before.
+- `hmp-interact` takes F from the game while one of its prompts is offered, so one press never both runs an
+  interaction and sits the player on the game's own chair or opens its door. The client holds the key
+  through `Game.setKeySwallowed` (the key the interact shortcut sits on now, after a rebind) only while a
+  prompt shows, and gives it back as soon as none does, when it is disabled and when it stops; with no prompt
+  the game's F works as before. `"swallowKey": false` in `data/hmp-interact.json` (or
+  `HMP_INTERACT_SWALLOW_KEY=false`) leaves F with the game. It needs ArcaneMP `1.16`; an older client
+  shares F with the game as before.
+- `hmp-interact` seats keep the sitter from casting, as the game's own seats do: the client anchors them
+  with `seated: true`, which refuses their spells and Protego until they stand up. A seat's
+  `seated: false` lets them cast. It needs ArcaneMP `1.16`; a host that refuses the option seats them
+  without it, as before.
 
 ### Changed
 

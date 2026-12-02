@@ -208,6 +208,8 @@ function normalizeInteraction<P>(raw: HmpInteractionDefinition<P>): HmpInteracti
         yaw: raw.seat.yaw === undefined ? undefined : finite(raw.seat.yaw, 0, -360000, 360000),
         clip: clean(raw.seat.clip, 500) || undefined,
         exit: point(raw.seat.exit),
+        // The host keeps a seated body from casting unless the seat says otherwise.
+        seated: raw.seat.seated === false ? false : undefined,
     } : undefined;
     if (seat) {
         if (!seat.position || (raw.seat?.exit !== undefined && !seat.exit)) throw new TypeError(`interaction '${interactionId}' needs a finite seat position and exit`);

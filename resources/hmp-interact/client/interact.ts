@@ -11,6 +11,8 @@ interface ClientInput {
             resource: string; id: string; key: string; state?: "down" | "up" | "both"; priority?: number;
             when?: () => boolean; handler(key: string, state: "down" | "up"): unknown;
         }): () => boolean;
+        /** The shortcut as registered now, its physical key included after a rebind. */
+        get?(id: string, resource?: string): { key: string } | null;
     };
 }
 
@@ -25,7 +27,7 @@ const ENTITY_KINDS: ReadonlyArray<string> = ["player", "npc", "beast", "worldObj
 
 interface ClientPlayer {
     getPosition(): { x: number; y: number; z: number } | null;
-    anchor?(at: { x: number; y: number; z: number; yaw?: number; camera?: boolean }): boolean;
+    anchor?(at: { x: number; y: number; z: number; yaw?: number; camera?: boolean; seated?: boolean }): boolean;
     releaseAnchor?(exit?: { x: number; y: number; z: number }): boolean;
     playClip?(clipPath?: string, options?: { loop?: boolean; hold?: boolean }): boolean;
 }
@@ -39,6 +41,8 @@ interface Seat {
 interface ClientGame {
     areControlsLocked(): boolean;
     notify?(message: string): void;
+    /** ArcaneMP 1.16 or newer: takes a key from the game while this resource holds it. */
+    setKeySwallowed?(key: string, swallowed: boolean): void;
 }
 
 interface ShapeColor { r: number; g: number; b: number; a?: number }
@@ -148,13 +152,40 @@ function createInteractClient(options: {
     let seat: Seat | null = null;
     let outlines = false;
     let warnedShapes = false;
+    /** The server's `swallowKey`: whether F is taken from the game while a prompt here offers it. */
+    let swallowWanted = true;
+    /** The physical key this resource holds from the game now, or null. */
+    let swallowed: string | null = null;
     /** Shape key -> what it was drawn as, so a resent snapshot redraws only what changed. */
     const drawn = new Map<string, string>();
+
+    /** The key the interact shortcut sits on now; "f" unless the server owner rebound it. */
+    function interactKey(): string {
+        try { return String(options.input.shortcuts.get?.("interact", "hmp-interact")?.key || "f"); }
+        catch (_) { return "f"; }
+    }
+
+    /**
+     * Takes the interact key from the game only while this resource offers an action on it, so one press never
+     * also sits on a chair or opens a door; with no prompt here the game's own F works as before.
+     */
+    function swallow(wanted: boolean): void {
+        const setKeySwallowed = options.game.setKeySwallowed;
+        if (typeof setKeySwallowed !== "function") return;
+        const key = wanted && swallowWanted && !stopped ? interactKey() : null;
+        if (key === swallowed) return;
+        try {
+            if (swallowed) setKeySwallowed.call(options.game, swallowed, false);
+            swallowed = null;
+            if (key) { setKeySwallowed.call(options.game, key, true); swallowed = key; }
+        } catch (_) { /* the host refused the key; the game keeps it */ }
+    }
 
     function hide(): void {
         const ownedPrompt = promptSignature !== "";
         active = null;
         promptSignature = "";
+        swallow(false);
         if (ownedPrompt) options.hud.hidePrompt();
     }
 
@@ -207,11 +238,13 @@ function createInteractClient(options: {
         if (seated) {
             active = seated;
             show(seated, "Stand up");
+            swallow(true);
             return active;
         }
         for (const candidate of candidates()) {
             if (!show(candidate.zone, candidate.zone.label)) continue;
             active = candidate.zone;
+            swallow(true);
             return active;
         }
         hide();
@@ -226,9 +259,16 @@ function createInteractClient(options: {
         if (stopped || !id || !at) return false;
         const yaw = typeof value.yaw === "number" && Number.isFinite(value.yaw) ? { yaw: value.yaw } : {};
         let seated = false;
-        if (typeof options.localPlayer.anchor === "function") {
-            try { seated = options.localPlayer.anchor({ ...at, ...yaw, camera: true }) === true; }
-            catch (_) { /* no local pawn while loading */ }
+        const anchor = options.localPlayer.anchor;
+        if (typeof anchor === "function") {
+            // ArcaneMP 1.16 refuses a seated body's spells and Protego, as the game's own seats do. An older host
+            // that refuses the option seats them without it.
+            const casting = value.seated === false ? {} : { seated: true };
+            try { seated = anchor.call(options.localPlayer, { ...at, ...yaw, camera: true, ...casting }) === true; }
+            catch (_) {
+                try { seated = "seated" in casting && anchor.call(options.localPlayer, { ...at, ...yaw, camera: true }) === true; }
+                catch (_) { /* no local pawn while loading */ }
+            }
         }
         if (!seated) {
             options.events.emitServer("hmp-interact:stand", JSON.stringify({ id }));
@@ -324,6 +364,7 @@ function createInteractClient(options: {
         for (const id of [...near.keys()]) if (!entityZones.has(id)) near.delete(id);
         revision = nextRevision;
         ready = true;
+        swallowWanted = value.swallowKey !== false;
         // The seat's interaction went away, or the player left its world or area.
         if (seat && !zones.has(seat.id)) standUp();
         outlines = value.outlines === true;

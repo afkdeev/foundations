@@ -18,6 +18,8 @@ export interface InteractConfig {
     entityPrompts: boolean;
     /** How often the server measures each player against the entities they can interact with, 100-2000 ms. */
     entityScanMs: number;
+    /** Takes F from the game while a prompt of this resource offers it (ArcaneMP 1.16 or newer). */
+    swallowKey: boolean;
 }
 
 export interface InteractLogger {
@@ -97,6 +99,8 @@ export interface InteractDependencies<P extends HmpInteractPlayer> {
     /** Default 250 ms. */
     entityScanMs?: number;
     timers?: InteractTimers;
+    /** Default on: each client takes F from the game while one of these prompts offers it. */
+    swallowKey?: boolean;
     logger: InteractLogger;
     now?: () => number;
 }

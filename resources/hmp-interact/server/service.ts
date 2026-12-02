@@ -122,6 +122,7 @@ function createInteractService<P extends HmpInteractPlayer>(dependencies: Intera
         return {
             revision,
             ...(outlines ? { outlines } : {}),
+            ...(dependencies.swallowKey === false ? { swallowKey: false } : {}),
             interactions: [...interactions.values()]
                 .filter((definition) => definition.virtualWorld === undefined || definition.virtualWorld === virtualWorld)
                 .filter((definition) => followable(definition) && matchesContext(player, definition))

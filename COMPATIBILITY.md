@@ -111,6 +111,9 @@ New features that need `1.16` switch off on an older host:
   `Hud.showPromptOn`. An older client shows no prompt for them; the server finds the entities through
   `PlayerManager`, `NPCManager`, `BeastManager`, `WorldObjectManager` and `CharacterManager`, which
   HogwartsMP `1.15` already has.
+- `hmp-interact` takes F from the game with `Game.setKeySwallowed` while one of its prompts shows, and
+  seats with `LocalPlayer.anchor`'s `seated: true`. An older client shares F with the game, so one press
+  near a game chair can still run both, and its seated players can cast.
 
 ## Identity compatibility
 

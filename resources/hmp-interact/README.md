@@ -248,6 +248,8 @@ Interact.register({
   standing on the point.
 - `exit` is where to stand up, at floor level, so a chair under a table lets them out clear of it;
   omitted, they stand up in place and the game pushes them out of whatever they overlap.
+- A seated player cannot cast spells or Protego, as on the game's own seats: the anchor takes
+  `seated: true` (ArcaneMP `1.16` or newer). `seated: false` on the seat lets them cast.
 - One player per seat: another gets "Someone is already sitting there." The seat and exit must lie
   within `radius`, and a seat takes no `options`.
 - While seated the prompt reads **Stand up** and F stands the player up. They also stand up when the
@@ -256,7 +258,8 @@ Interact.register({
   map load end the seat on the host's side, and the seat is free again.
 
 Seats need HogwartsMP `1.10` or newer for `LocalPlayer.anchor`. On an older host the interaction still
-runs its handler, the player stays standing, and the seat is free again at once.
+runs its handler, the player stays standing, and the seat is free again at once. A host before ArcaneMP
+`1.16` that refuses `seated` seats the player without it, and they can cast while seated.
 
 ## Moving interactions
 
@@ -310,6 +313,18 @@ for them and cannot send their trigger; fixed zones work as before.
 - A player can have only one active interaction flow at a time.
 - Cooldowns are scoped to player + interaction + option and begin after successful execution.
 - `setEnabled(false)` is available client-side for modes that temporarily suppress interaction UI.
+
+## The F key and the game
+
+The game uses F too: its own chairs, benches, doors and chests. While an `hmp-interact` prompt shows,
+the client takes the key from the game with `Game.setKeySwallowed`, so one press runs only the
+interaction; it takes the key the interact shortcut sits on now, after a rebind. Once no prompt shows,
+when `setEnabled(false)` hides them and when the resource stops, it gives the key back, and the game's F
+works as before. A seated player's **Stand up** prompt holds the key too.
+
+`"swallowKey": false` in `data/hmp-interact.json`, or `HMP_INTERACT_SWALLOW_KEY=false`, leaves F with the
+game. Swallowing needs ArcaneMP `1.16` or newer; on an older client the game still sees F, so a press next
+to one of its chairs can both run an interaction and sit the player down.
 
 ## Security contract
 

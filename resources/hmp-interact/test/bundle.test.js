@@ -107,7 +107,8 @@ global.LocalPlayer = {
     releaseAnchor: (...exit) => { anchors.push(["release", ...exit]); return true; },
     playClip: () => true,
 };
-global.Game = { areControlsLocked: () => false };
+const swallowed = [];
+global.Game = { areControlsLocked: () => false, setKeySwallowed: (key, held) => { swallowed.push([key, held]); } };
 const shapes = [];
 global.Shapes = { create: (key) => { shapes.push(key); return true; }, destroy: () => true, destroyAll: () => { shapes.push("all"); return 0; } };
 
@@ -121,13 +122,14 @@ clientHandlers.get("hmp-interact:snapshot")({ revision: 1, outlines: true, inter
     { id: "smoke", label: "Smoke", position: { x: 0, y: 0, z: 0 }, promptDistance: 100, promptOffsetZ: 50, priority: 0, radius: 250 },
 ] });
 assert.deepStrictEqual(shapes, ["radius:smoke", "prompt:smoke"]);
+assert.deepStrictEqual(swallowed, [["f", true]], "F is the interaction's while its prompt shows");
 clientHandlers.get("hmp-interact:snapshot")({ revision: 1, interactions: [
     { id: "smoke", label: "Smoke", position: { x: 0, y: 0, z: 0 }, promptDistance: 100, promptOffsetZ: 50, priority: 0 },
 ] });
 assert.deepStrictEqual(shapes.at(-1), "all", "outlines off clears them");
 const stands = () => sentToServer.filter((message) => message.name === "hmp-interact:stand").length;
 clientHandlers.get("hmp-interact:seat")(JSON.stringify({ id: "smoke", position: { x: 0, y: 50, z: -90 }, exit: { x: 0, y: 100, z: -90 } }));
-assert.deepStrictEqual(anchors, [["anchor", { x: 0, y: 50, z: -90, camera: true }]]);
+assert.deepStrictEqual(anchors, [["anchor", { x: 0, y: 50, z: -90, camera: true, seated: true }]]);
 keyHandler();
 assert.deepStrictEqual(anchors.at(-1), ["release", { x: 0, y: 100, z: -90 }], "F stands a seated player up at the exit");
 assert.strictEqual(stands(), 1);
@@ -140,5 +142,6 @@ clientHandlers.get("hmp-interact:snapshot")({ revision: 2, interactions: [
 clientHandlers.get("hmp-interact:near")({ revision: 2, near: [{ id: "cart", distance: 120 }] });
 assert.deepStrictEqual(followed.at(-1), ["npc", 42, "F", "Cart", 110]);
 clientHandlers.get("resourceStop")("hmp-interact");
+assert.deepStrictEqual(swallowed.at(-1), ["f", false], "stopping gives F back to the game");
 assert.strictEqual(hidden, true);
 console.log("hmp-interact bundle contract passed");

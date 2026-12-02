@@ -449,8 +449,10 @@ test("the outline command is off unless configured, and outlines reach only the 
         },
         text: { clean: (value: unknown, maximum = 120) => String(value ?? "").trim().slice(0, maximum) },
     }) as unknown as Parameters<typeof loadConfig>[0];
-    assert.deepStrictEqual(loadConfig(Hmp({}), { env: {} }), { enableCommands: false, command: "interact", entityPrompts: true, entityScanMs: 250 });
-    assert.deepStrictEqual(loadConfig(Hmp({ enableCommands: true, command: "Zones" }), { env: {} }), { enableCommands: true, command: "zones", entityPrompts: true, entityScanMs: 250 });
+    assert.deepStrictEqual(loadConfig(Hmp({}), { env: {} }), { enableCommands: false, command: "interact", entityPrompts: true, entityScanMs: 250, swallowKey: true });
+    assert.deepStrictEqual(loadConfig(Hmp({ enableCommands: true, command: "Zones" }), { env: {} }), { enableCommands: true, command: "zones", entityPrompts: true, entityScanMs: 250, swallowKey: true });
+    assert.strictEqual(loadConfig(Hmp({ swallowKey: false }), { env: {} }).swallowKey, false);
+    assert.strictEqual(loadConfig(Hmp({}), { env: { HMP_INTERACT_SWALLOW_KEY: "false" } }).swallowKey, false);
     assert.deepStrictEqual(loadConfig(Hmp({ entityPrompts: false, entityScanMs: 500 }), { env: {} }).entityPrompts, false);
     assert.strictEqual(loadConfig(Hmp({ entityScanMs: 500 }), { env: {} }).entityScanMs, 500);
     assert.strictEqual(loadConfig(Hmp({}), { env: { HMP_INTERACT_ENTITY_PROMPTS: "false", HMP_INTERACT_ENTITY_SCAN_MS: "1000" } }).entityPrompts, false);
@@ -548,7 +550,7 @@ test("client sits on the server's seat, stands up on F and hands back a seat it 
     const bench = { id: "bench", label: "Sit", position: { x: 0, y: 0, z: 0 }, promptDistance: 100, promptOffsetZ: 50, priority: 0 };
     client.receiveSnapshot({ revision: 1, interactions: [bench, { ...bench, id: "other", label: "Other", priority: 5 }] });
     handlers.get("hmp-interact:seat")?.(JSON.stringify({ id: "bench", position: { x: 0, y: 56, z: -90 }, yaw: 180, clip: "/Game/Sit.Sit", exit: { x: 0, y: 120, z: -90 } }));
-    assert.deepStrictEqual(calls, [["anchor", { x: 0, y: 56, z: -90, yaw: 180, camera: true }], ["clip", "/Game/Sit.Sit", { loop: false, hold: true }]]);
+    assert.deepStrictEqual(calls, [["anchor", { x: 0, y: 56, z: -90, yaw: 180, camera: true, seated: true }], ["clip", "/Game/Sit.Sit", { loop: false, hold: true }]]);
     assert.strictEqual(client.status().active, "bench", "a seated player's prompt stays on their seat over a higher priority zone");
     assert.deepStrictEqual(prompts.at(-1), ["F", "Stand up", 0, 0, 50]);
     press();
@@ -747,4 +749,97 @@ test("client follows a moving entity with the host's prompt and falls back to no
     assert.strictEqual(older.client.status().interactions, 1);
     assert.strictEqual(older.prompts.some((entry) => entry[0] === "on"), false);
     older.client.stop();
+});
+
+test("a seat keeps the sitter from casting unless it says otherwise, and an older host still seats them", () => {
+    const anchors: unknown[] = [];
+    let refuseSeated = false;
+    const handlers = new Map<string, (...args: unknown[]) => unknown>();
+    const client = createInteractClient({
+        events: { on: (event, handler) => handlers.set(event, handler), emitServer() {} },
+        input: { shortcuts: { register: () => () => true } },
+        hud: { showPrompt() {}, hidePrompt() {} },
+        localPlayer: {
+            getPosition: () => ({ x: 0, y: 0, z: 0 }),
+            anchor(at: { seated?: boolean }) {
+                if (refuseSeated && "seated" in at) throw new TypeError("anchor: unknown option seated");
+                anchors.push(at);
+                return true;
+            },
+            releaseAnchor: () => true,
+        },
+        game: { areControlsLocked: () => false },
+        timers: { setInterval: () => 1 as unknown as ReturnType<typeof setInterval>, clearInterval() {} },
+    });
+    client.receiveSnapshot({ revision: 1, interactions: [{ id: "bench", label: "Sit", position: { x: 0, y: 0, z: 0 }, promptDistance: 100, promptOffsetZ: 50, priority: 0 }] });
+    handlers.get("hmp-interact:seat")?.({ id: "bench", position: { x: 0, y: 56, z: -90 }, seated: false });
+    assert.deepStrictEqual(anchors.at(-1), { x: 0, y: 56, z: -90, camera: true }, "seated: false lets the sitter cast");
+    refuseSeated = true;
+    assert.strictEqual(handlers.get("hmp-interact:seat")?.({ id: "bench", position: { x: 0, y: 56, z: -90 } }), true);
+    assert.deepStrictEqual(anchors.at(-1), { x: 0, y: 56, z: -90, camera: true }, "a host that refuses the option seats without it");
+    assert.strictEqual(normalizeInteraction({ id: "s", resource: "t", label: "Sit", position: { x: 0, y: 0, z: 0 }, seat: { position: { x: 0, y: 0, z: 0 }, seated: false } }).seat?.seated, false);
+    assert.strictEqual(normalizeInteraction({ id: "s", resource: "t", label: "Sit", position: { x: 0, y: 0, z: 0 }, seat: { position: { x: 0, y: 0, z: 0 } } }).seat?.seated, undefined);
+    client.stop();
+});
+
+test("F is taken from the game only while one of these prompts offers it, and given back otherwise", () => {
+    const make = (game: { areControlsLocked(): boolean; setKeySwallowed?(key: string, swallowed: boolean): void }, key = "f") => {
+        let position = { x: 0, y: 0, z: 0 };
+        const client = createInteractClient({
+            events: { on() {}, emitServer() {} },
+            input: { shortcuts: { register: () => () => true, get: (id: string, resource?: string) => id === "interact" && resource === "hmp-interact" ? { key } : null } },
+            hud: { showPrompt() {}, hidePrompt() {} },
+            localPlayer: { getPosition: () => position },
+            game,
+            timers: { setInterval: () => 1 as unknown as ReturnType<typeof setInterval>, clearInterval() {} },
+        });
+        return { client, move(x: number) { position = { x, y: 0, z: 0 }; client.scan(); } };
+    };
+    const zones = [{ id: "stall", label: "Stall", position: { x: 0, y: 0, z: 0 }, promptDistance: 100, promptOffsetZ: 50, priority: 0 }];
+    const holds: Array<[string, boolean]> = [];
+    const game = { areControlsLocked: () => false, setKeySwallowed: (key: string, swallowed: boolean) => { holds.push([key, swallowed]); } };
+    const near = make(game);
+    near.client.receiveSnapshot({ revision: 1, interactions: zones });
+    assert.deepStrictEqual(holds, [["f", true]], "a prompt is offered: the game does not see F");
+    near.client.scan();
+    assert.strictEqual(holds.length, 1, "held once, not on every scan");
+    near.move(1000);
+    assert.deepStrictEqual(holds.at(-1), ["f", false], "nothing offered: the game's own F, its seats included, works again");
+    near.move(0);
+    near.client.receiveSnapshot({ revision: 2, swallowKey: false, interactions: zones });
+    assert.deepStrictEqual(holds.at(-1), ["f", false], "the server turned it off");
+    near.client.receiveSnapshot({ revision: 3, interactions: zones });
+    assert.deepStrictEqual(holds.at(-1), ["f", true]);
+    near.client.stop();
+    assert.deepStrictEqual(holds.at(-1), ["f", false], "stopping gives the key back");
+
+    holds.length = 0;
+    const rebound = make(game, "e");
+    rebound.client.receiveSnapshot({ revision: 1, interactions: zones });
+    assert.deepStrictEqual(holds, [["e", true]], "the key the shortcut sits on now");
+    rebound.client.setEnabled(false);
+    assert.deepStrictEqual(holds.at(-1), ["e", false]);
+    rebound.client.stop();
+
+    const older = make({ areControlsLocked: () => false });
+    assert.doesNotThrow(() => older.client.receiveSnapshot({ revision: 1, interactions: zones }), "a 1.15 host has no setKeySwallowed");
+    assert.strictEqual(older.client.status().active, "stall");
+    older.client.stop();
+});
+
+test("the server tells clients when it keeps F with the game", () => {
+    const player: TestPlayer = { id: 1, position: { x: 0, y: 0, z: 0 }, messages: [], emit(event, payload) { this.messages.push({ event, payload }); } };
+    const service = (swallowKey?: boolean) => createInteractService<TestPlayer>({
+        core: { characters: { active: () => null }, groups: { has: async () => true } } as never,
+        inventory: { inventory: { has: async () => true } } as never,
+        ui: { notify: () => true, context: async () => null, progress: async () => true } as never,
+        players: () => [player],
+        events: { emit() {} },
+        swallowKey,
+        logger: { info() {}, warn() {}, error() {} },
+    });
+    service().sync(player);
+    assert.strictEqual("swallowKey" in JSON.parse(String(player.messages.at(-1)?.payload)), false);
+    service(false).sync(player);
+    assert.strictEqual(JSON.parse(String(player.messages.at(-1)?.payload)).swallowKey, false);
 });

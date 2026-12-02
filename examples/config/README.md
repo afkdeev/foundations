@@ -83,7 +83,8 @@ Review at minimum:
 - the house group prefix, whether standings may go negative, and who may assign houses or points;
 - activity lobby limits and expiry, and whether the non-gameplay closed-test definition remains enabled;
 - whether the `/interact outlines` zone overlay remains available, and whether interactions that follow a
-  moving entity are on and how often the server measures them;
+  moving entity are on and how often the server measures them, and whether F is taken from the game while
+  an interaction prompt shows;
 - the global PvP fallback decision, lethal-mode default/staff groups, duel countdown/expiry, and the
   non-lethal health floor;
 - the admin role-to-capability rules and verified-identity policy.
