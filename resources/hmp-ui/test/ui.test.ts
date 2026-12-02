@@ -3,11 +3,15 @@ import { test } from "node:test";
 import normalizeModule = require("../shared/normalize");
 import serverModule = require("../server/ui");
 import clientModule = require("../client/ui");
+import clientFontsModule = require("../client/fonts");
+import serverFontsModule = require("../server/fonts");
 import type { HmpUiPlayer } from "../types";
 
 const { normalizeNotification, normalizeInput, normalizeContext, normalizeProgress } = normalizeModule;
 const { createUiService } = serverModule;
 const { createUiClient } = clientModule;
+const { createWorldFonts } = clientFontsModule;
+const { loadConfig, createWorldFontsService } = serverFontsModule;
 
 const parse = (value: unknown): Record<string, unknown> => JSON.parse(String(value)) as Record<string, unknown>;
 const logger = { warn: () => true, error: () => true };
@@ -412,4 +416,69 @@ test("client contest strips stay unfocused, name keys by layout and outlive dial
     handlers.get("ready")?.();
     assert.strictEqual((page.at(-1)?.payload as { keyLabel?: string }).keyLabel, "F");
     assert.ok(shown >= 2);
+});
+
+test("registers the Arcanum world fonts once the server allows it", () => {
+    const calls: Array<[string, unknown]> = [];
+    const warnings: unknown[][] = [];
+    const fonts = createWorldFonts({ fonts: { register: (family, faces) => { calls.push([family, faces]); } }, logger: { warn: (...args) => warnings.push(args) } });
+    // Off on the server: nothing is registered, and a malformed message is ignored.
+    assert.strictEqual(fonts.apply(JSON.stringify({ enabled: false })), false);
+    assert.strictEqual(fonts.apply("{"), false);
+    assert.deepStrictEqual(calls, []);
+    // On: both families, from the files the build copies into dist/arcanum/fonts, once per session.
+    assert.strictEqual(fonts.apply(JSON.stringify({ enabled: true })), true);
+    assert.deepStrictEqual(calls, [
+        ["arcanum-display", "dist/arcanum/fonts/Cinzel-Variable.ttf"],
+        ["arcanum-body", { regular: "dist/arcanum/fonts/Spectral-Regular.ttf", bold: "dist/arcanum/fonts/Spectral-SemiBold.ttf" }],
+    ]);
+    assert.strictEqual(fonts.apply({ enabled: true }), false);
+    assert.strictEqual(calls.length, 2);
+    assert.deepStrictEqual(fonts.registered(), ["arcanum-display", "arcanum-body"]);
+    assert.deepStrictEqual(warnings, []);
+
+    // A host without Fonts registers nothing and does not throw.
+    const older = createWorldFonts({ fonts: null, logger });
+    assert.strictEqual(older.apply({ enabled: true }), false);
+    assert.deepStrictEqual(older.registered(), []);
+
+    // A face the host refuses is logged; the other family still registers.
+    const refusals: unknown[][] = [];
+    const refusing = createWorldFonts({
+        fonts: { register: (family) => { if (family === "arcanum-display") throw new Error("not a font"); } },
+        logger: { warn: (...args) => refusals.push(args) },
+    });
+    assert.strictEqual(refusing.apply({ enabled: true }), true);
+    assert.deepStrictEqual(refusing.registered(), ["arcanum-body"]);
+    assert.strictEqual(refusals.length, 1);
+});
+
+test("answers each client's world-font question once per connection", () => {
+    const player = { id: 7, emit: (name: string, payload?: unknown) => { sent.push([name, payload]); return true; } };
+    const sent: Array<[string, unknown]> = [];
+    const on = createWorldFontsService({ enabled: true });
+    assert.deepStrictEqual(on.fonts(), { display: "arcanum-display", body: "arcanum-body" });
+    assert.strictEqual(on.ready(player), true);
+    assert.strictEqual(on.ready(player), false, "a repeated ready is not answered again");
+    assert.deepStrictEqual(sent, [["hmp-ui:world-fonts", JSON.stringify({ enabled: true })]]);
+    on.disconnect(player);
+    assert.strictEqual(on.ready(player), true);
+
+    const off = createWorldFontsService({ enabled: false });
+    assert.deepStrictEqual(off.fonts(), { display: "", body: "" });
+    off.ready({ ...player, id: 8 });
+    assert.deepStrictEqual(sent.at(-1), ["hmp-ui:world-fonts", JSON.stringify({ enabled: false })]);
+});
+
+test("loads worldFonts from the config file and the environment", () => {
+    const Hmp = (file: Record<string, unknown>) => ({
+        config: {
+            load: <T>(_candidates: string | string[], options?: { defaults?: Partial<T> }) => ({ ...options?.defaults, ...file }) as T,
+            merge: () => ({}) as never,
+            env: { boolean: (value: unknown, fallback = false) => value === undefined ? fallback : /^(1|true|yes|on)$/i.test(String(value)), number: () => undefined, json: <T>(_value: unknown, fallback?: T) => fallback as T },
+        },
+    });
+    assert.deepStrictEqual(loadConfig(Hmp({}), { env: {} }), { worldFonts: true });
+    assert.deepStrictEqual(loadConfig(Hmp({ worldFonts: false }), { env: {} }), { worldFonts: false });
+    assert.deepStrictEqual(loadConfig(Hmp({ worldFonts: true }), { env: { HMP_UI_WORLD_FONTS: "false" } }), { worldFonts: false });
 });

@@ -146,6 +146,13 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
   each update with a short transition that reduced motion turns off, names its key by the player's
   keyboard layout through `Key.getLabel`, and closes itself after `timeoutMs` without an update
   (10 s, or 4 s once there is a result). `contest(player, null)` closes it; `close(player)` leaves it.
+- `hmp-ui` registers the Arcanum fonts it ships for world text on every client, `arcanum-display`
+  (Cinzel) and `arcanum-body` (Spectral, SemiBold as its bold face), so a server `TextLabel` can draw in
+  them. The server's `fonts()` export returns the two family names to pass as a label's `font`, or `""`
+  for both when `"worldFonts"` is off in the new `data/hmp-ui.json` (or `HMP_UI_WORLD_FONTS=false`). It is
+  on by default and changes nothing on screen until a label asks for a family. Each client asks once its
+  script runs and is answered once per connection. A host without `Fonts` (older than HogwartsMP `1.14`)
+  registers nothing, and its labels draw in the game's font.
 
 ### Changed
 

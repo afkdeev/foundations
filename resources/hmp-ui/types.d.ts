@@ -123,6 +123,17 @@ export interface HmpUiContest {
     timeoutMs?: number;
 }
 
+/**
+ * The font families hmp-ui registers on each client for world text, to pass as a server TextLabel's `font`.
+ * Both are "" (the game's font) when `worldFonts` is off in data/hmp-ui.json.
+ */
+export interface HmpUiWorldFonts {
+    /** "arcanum-display": Cinzel, for titles and short signs. */
+    display: string;
+    /** "arcanum-body": Spectral, with SemiBold as its {b} face, for reading text. */
+    body: string;
+}
+
 export interface HmpUiPlayer {
     id: number;
     connected?: boolean;
@@ -145,6 +156,8 @@ export interface HmpUiServer<P = HmpUiPlayer> {
     contest(player: P, contest: HmpUiContest | null): boolean;
     close(player: P, reason?: string): boolean;
     status(): HmpUiStatus;
+    /** The world-text font families to pass as a TextLabel's `font`. */
+    fonts(): HmpUiWorldFonts;
 }
 
 export interface HmpUiClient {
@@ -156,5 +169,6 @@ export interface HmpUiClient {
     /** Shows or updates the contest strip; null closes it. `close` leaves it alone. */
     contest(contest: HmpUiContest | null): boolean;
     close(reason?: string): boolean;
-    status(): { ready: boolean; queued: number; active: string | null; notificationsVisible: boolean; contestVisible: boolean };
+    /** `worldFonts` lists the world-text families this client registered. */
+    status(): { ready: boolean; queued: number; active: string | null; notificationsVisible: boolean; contestVisible: boolean; worldFonts?: string[] };
 }

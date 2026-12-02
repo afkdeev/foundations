@@ -1070,6 +1070,11 @@ declare global {
         fade(options: { from: number; to: number; duration: number; hold: boolean; fadeAudio: boolean }): void;
         stopFade(): void;
     };
+    /** Client: font families world text (a TextLabel's `font`) draws in, from TTF or OTF files a resource ships. HogwartsMP 1.14 or newer. */
+    const Fonts: {
+        /** Names a family after files inside this resource; throws for a missing, WOFF/WOFF2 or non-font file. */
+        register(family: string, faces: string | { regular: string; bold?: string; italic?: string; boldItalic?: string }): void;
+    };
     /** What server `Spells.define` takes: a missing stat or part keeps the base spell's, an unknown key throws. */
     interface HogwartsMpSpellDefinitionInput {
         id: string;

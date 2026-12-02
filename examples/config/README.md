@@ -5,8 +5,8 @@ used to launch `HogwartsMPServer.exe` on Windows or `HogwartsMPServer` on Linux.
 these are safe starting values, not production secrets. See the top-level `INSTALL.md` and
 `DATABASE.md` for the complete setup procedure.
 
-Configuration files are provided for resources with file-backed settings. `hmp-lib`, `hmp-ui`,
-`hmp-banking`, and `hmp-jobs` use built-in defaults and registration APIs; server-specific banks,
+Configuration files are provided for resources with file-backed settings. `hmp-lib`, `hmp-banking`,
+and `hmp-jobs` use built-in defaults and registration APIs; server-specific banks,
 jobs, and interactions belong in a separate gameplay resource.
 `hmp-interact` includes only its opt-in `/interact outlines` closed-test command, which rings the
 interaction zones around the caller on their own screen; interactions themselves register from code.
@@ -33,6 +33,7 @@ world, not catchable again.
 and the player activities offered (kite, fireworks and the rest; not `hmp-activities` lobbies).
 `hmp-audio` includes one for Wwise aliases, positional range, handle limits, closed-test commands, and the
 game's own dialogue, left to the host (`dialogue: {}`).
+`hmp-ui` includes `worldFonts`, which registers the Arcanum fonts for world text on every client.
 `hmp-blips` includes one for marker lifetimes, player visibility, native tint/scale, the game's own map icons
 (`nativeIcons`, nothing hidden), and private probes.
 `hmp-spells` includes a closed-testing starter kit, group rules, admin commands, cast-report limits, and
