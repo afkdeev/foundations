@@ -13,6 +13,7 @@ const configured = {
     definitions: [{ id: "Firestorm", base: "Confringo", stats: { damage: 40 } }, { id: "Icebolt", base: "Typo" }],
     lessons: [{ id: "FirestormLesson", spell: "Firestorm", lesson: { title: "Firestorm", look: "Incendio" } }],
     speech: { enabled: true },
+    castTargets: { enabled: true },
 };
 const serverReplies = [];
 const chat = [];
@@ -276,7 +277,7 @@ async function assignmentSaveContract() {
     assert.deepStrictEqual(serverReplies[0] && JSON.parse(serverReplies[0].payload), { casting: true, aim: true }, "a restarted client gets the standing lock back");
     serverHandlers.get("resourceStop")("hmp-arena");
     assert.strictEqual(casting.isLocked(player), false, "a stopping resource takes its locks with it");
-    // ArcaneMP 1.16 reports the target: one past castTargets.maxDistance (80 m), or one the server can't find, is refused.
+    // ArcaneMP 1.16 reports the target: with castTargets on, one past maxDistance (80 m), or one the server can't find, is refused.
     player.position = { x: 0, y: 0, z: 0 };
     player.virtualWorld = 0;
     serverEmits.length = 0;

@@ -114,7 +114,7 @@ function loadConfig(Hmp: HmpLibServer<HmpSpellPlayer>, options: { env?: NodeJS.P
         maxCastReportsPerSecond: 12,
         fizzleRefusedCasts: true,
         castingLock: { enabled: true, aim: true, whileDowned: false, whileHeldBy: [] },
-        castTargets: { enabled: true, maxDistance: 8000, rangeSlack: 500 },
+        castTargets: { enabled: false, maxDistance: 8000, rangeSlack: 500 },
         speech: { enabled: false, cast: true, maxPerSecond: 2 },
     };
     const loaded = Hmp.config.load<SpellConfig & Record<string, unknown>>(env.HMP_SPELLS_CONFIG || "data/hmp-spells.json", {
@@ -148,7 +148,7 @@ function loadConfig(Hmp: HmpLibServer<HmpSpellPlayer>, options: { env?: NodeJS.P
     const targets = loaded.castTargets && typeof loaded.castTargets === "object" ? loaded.castTargets : defaults.castTargets;
     const distance = (value: unknown, fallback: number) => Number.isFinite(Number(value)) && Number(value) >= 0 ? Math.min(100000, Number(value)) : fallback;
     const castTargets = {
-        enabled: targets.enabled !== false,
+        enabled: targets.enabled === true,
         maxDistance: distance(targets.maxDistance, 8000),
         rangeSlack: distance(targets.rangeSlack, 500),
     };

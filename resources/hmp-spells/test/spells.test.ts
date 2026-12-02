@@ -23,7 +23,7 @@ const { normalizeProvider, resolveProvidedSpell } = providersModule;
 const CAST_DEFAULTS = {
     fizzleRefusedCasts: true,
     castingLock: { enabled: true, aim: true, whileDowned: false, whileHeldBy: [] as string[] },
-    castTargets: { enabled: true, maxDistance: 8000, rangeSlack: 500 },
+    castTargets: { enabled: false, maxDistance: 8000, rangeSlack: 500 },
 };
 const SPEECH_OFF = { enabled: false, cast: true, maxPerSecond: 2 };
 

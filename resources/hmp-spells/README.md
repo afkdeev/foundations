@@ -310,7 +310,8 @@ id. It needs HogwartsMP `1.11` or newer, whose client raises `spellStopped`; an 
 stops.
 
 On ArcaneMP `1.16` or newer `cast` also carries `target`: what the game aimed at, `{ kind, id, point }`, or
-null. The server checks it against what it holds before reporting the cast, under `castTargets` (on by default):
+null. With `castTargets` on (it is off by default), the server checks it against what it holds before
+reporting the cast:
 
 ```json
 "castTargets": { "enabled": true, "maxDistance": 8000, "rangeSlack": 500 }
@@ -319,7 +320,8 @@ null. The server checks it against what it holds before reporting the cast, unde
 A cast is refused when its target entity no longer exists, is in another virtual world or (for a player) on
 another map, is a player hidden from the caster (`setVisible`, `setVisibleFor`), or stands farther from the
 caster than `maxDistance` cm or, for a defined spell with a `range` stat, that range plus `rangeSlack`. A
-kind of target this host can't list goes unchecked. An older host reports no target and nothing is checked.
+kind of target this host can't list goes unchecked. With `castTargets` off, or on an older host, which reports
+no target, nothing is checked and every target stands.
 
 A refused cast, for a target or because the caster is under a casting lock, raises no `hmp:spells:cast`.
 `hmp:spells:cast-refused` reports it instead, with `player`, `spell`, `name`, `reason` (`casting-locked`,

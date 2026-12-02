@@ -22,19 +22,20 @@ function configWith(name: string, value: Record<string, unknown>) {
     return loadConfig({ config: libConfig } as never, { env: {}, cwd });
 }
 
-// Defaults keep today's behaviour: nothing locks on its own, and the target check only refuses the impossible.
+// Defaults keep today's behaviour: nothing locks on its own, and no cast target is checked until castTargets.enabled.
 const defaults = configWith("defaults", {});
 assert.deepStrictEqual(defaults.castingLock, { enabled: true, aim: true, whileDowned: false, whileHeldBy: [] });
-assert.deepStrictEqual(defaults.castTargets, { enabled: true, maxDistance: 8000, rangeSlack: 500 });
+assert.deepStrictEqual(defaults.castTargets, { enabled: false, maxDistance: 8000, rangeSlack: 500 });
 assert.strictEqual(defaults.fizzleRefusedCasts, true);
 const tuned = configWith("tuned", {
     fizzleRefusedCasts: false,
     castingLock: { whileDowned: true, whileHeldBy: ["hmp-admin", "hmp-admin"] },
-    castTargets: { maxDistance: -1, rangeSlack: 250 },
+    castTargets: { enabled: true, maxDistance: -1, rangeSlack: 250 },
 });
 assert.deepStrictEqual(tuned.castingLock, { enabled: true, aim: true, whileDowned: true, whileHeldBy: ["hmp-admin"] }, "a partial block keeps the other defaults");
 assert.deepStrictEqual(tuned.castTargets, { enabled: true, maxDistance: 8000, rangeSlack: 250 }, "a bad distance falls back");
 assert.strictEqual(tuned.fizzleRefusedCasts, false);
+assert.strictEqual(configWith("partial-targets", { castTargets: { maxDistance: 4000 } }).castTargets.enabled, false, "only an explicit true turns the target check on");
 assert.throws(() => configWith("bad-holders", { castingLock: { whileHeldBy: "hmp-admin" } }), /whileHeldBy must be an array/);
 
 // Owner keys: one resource releasing its lock never lifts another's.

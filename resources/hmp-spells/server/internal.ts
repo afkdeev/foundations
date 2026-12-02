@@ -21,6 +21,7 @@ export interface SpellConfig {
         whileHeldBy: string[];
     };
     castTargets: {
+        /** Refuse a defined spell's cast whose reported target the server can't reach. Off by default. */
         enabled: boolean;
         maxDistance: number;
         rangeSlack: number;

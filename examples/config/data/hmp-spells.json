@@ -16,7 +16,7 @@
     "whileHeldBy": []
   },
   "castTargets": {
-    "enabled": true,
+    "enabled": false,
     "maxDistance": 8000,
     "rangeSlack": 500
   },

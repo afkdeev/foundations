@@ -199,13 +199,13 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
   `castingLock.whileHeldBy` during the named `player.hold` owners' holds, such as `"hmp-admin"`; both are
   off by default, and `"castingLock": { "enabled": false }` turns the lock off. On an older client nothing
   is held, and the server still refuses casts reported under a lock.
-- `hmp-spells` checks a defined spell's cast target on ArcaneMP `1.16` or newer (`castTargets`, on by
-  default): a cast aimed at an entity the server can't find, in another world or on another map, at a
-  player hidden from the caster, or farther than `maxDistance` (80 m) or the spell's own `range` plus
-  `rangeSlack` raises `hmp:spells:cast-refused` with its reason instead of `hmp:spells:cast`, and the
-  report of a cast that stands carries `cast.target`. A cast reported under a casting lock is refused
-  the same way. With `fizzleRefusedCasts` (on by default) the caster sees the game's own failed cast,
-  `Spells.fizzle()`, on ArcaneMP `1.16` or newer.
+- `hmp-spells` can check a defined spell's cast target on ArcaneMP `1.16` or newer, where the report of a
+  cast carries `cast.target`. With `"castTargets": { "enabled": true }` (off by default) a cast aimed at
+  an entity the server can't find, in another world or on another map, at a player hidden from the caster,
+  or farther than `maxDistance` (80 m) or the spell's own `range` plus `rangeSlack` raises
+  `hmp:spells:cast-refused` with its reason instead of `hmp:spells:cast`. A cast reported under a casting
+  lock is refused the same way. With `fizzleRefusedCasts` (on by default) the caster of a refused cast
+  sees the game's own failed cast, `Spells.fizzle()`, on ArcaneMP `1.16` or newer.
 - `hmp-spells` spoken incantations on ArcaneMP `1.16` or newer, off by default (`"speech": { "enabled": true }`):
   each client listens through `Speech.listen` for the incantations of the spells its policy unlocks, and
   sends what it hears to the server. The server drops one past `speech.maxPerSecond` (2) or for a spell the
