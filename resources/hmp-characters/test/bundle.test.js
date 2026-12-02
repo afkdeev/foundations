@@ -50,6 +50,8 @@ require(path.resolve(__dirname, "..", "dist", "server.js"));
 assert.deepStrictEqual([...exportsSeen.keys()], ["ui", "appearance"]);
 assert.strictEqual(typeof exportsSeen.get("ui").open, "function");
 assert.strictEqual(exportsSeen.get("appearance").listTransmogs().length, 151);
+for (const method of ["getCosmetics", "setCosmetic", "clearCosmetics"]) assert.strictEqual(typeof exportsSeen.get("appearance")[method], "function");
+assert.ok(serverHandlers.has("hmp:character:unloading"));
 assert.ok(serverHandlers.has("worldReady"));
 assert.ok(serverHandlers.has("playerAppearanceChanged"));
 assert.ok(serverHandlers.has("loadingFinished"));

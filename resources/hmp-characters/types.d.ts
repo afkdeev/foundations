@@ -6,6 +6,7 @@ export interface HmpCharacterUiPlayer {
 export interface HmpCharacterAppearancePlayer extends HmpCharacterUiPlayer {
     getTransmog?(): string;
     setTransmog?(transmog: string): void;
+    setCosmetic?(slot: string, cosmetic: HogwartsMpCosmeticOptions | null): void;
 }
 
 export interface HmpCharacterUiOpenOptions {
@@ -47,6 +48,16 @@ export interface HmpCharactersAppearance<P extends HmpCharacterAppearancePlayer 
     listTransmogs(): string[];
     setTransmog(player: P, transmog: string): Promise<boolean>;
     clearTransmog(player: P): Promise<boolean>;
+    /** The active character's saved cosmetic slots, in the order they were filled. */
+    getCosmetics(player: P): Promise<Record<string, HogwartsMpCosmeticOptions>>;
+    /**
+     * Wears a gear look or 1-4 meshes in a cosmetic slot and saves it with the active character; null
+     * empties the slot. Resolves false on a host without cosmetics (before ArcaneMP 1.16) or with
+     * `cosmetics` off; rejects input the host would refuse and a slot outside `cosmeticSlots`.
+     */
+    setCosmetic(player: P, slot: string, cosmetic: HogwartsMpCosmeticOptions | null): Promise<boolean>;
+    /** Empties every saved cosmetic slot of the active character; false when there was none or cosmetics are unavailable. */
+    clearCosmetics(player: P): Promise<boolean>;
 }
 
 export interface HmpCharacters<P extends HmpCharacterAppearancePlayer = HmpCharacterAppearancePlayer> {

@@ -17,6 +17,8 @@ export interface CharacterConfig extends Record<string, unknown> {
     startingGear: StartingGearEntry[];
     title: string;
     subtitle: string;
+    cosmetics: boolean;
+    cosmeticSlots: string[];
 }
 
 export interface CharacterEvents {
@@ -29,6 +31,12 @@ export interface CharacterFlowOptions {
     logger?: Pick<HmpLogger, "warn" | "error">;
     config?: Partial<CharacterConfig>;
     isTransmogAllowed?: (characterId: string) => boolean;
+}
+
+export interface CosmeticFlowOptions {
+    core: Core;
+    logger?: Pick<HmpLogger, "warn">;
+    config?: Partial<Pick<CharacterConfig, "cosmetics" | "cosmeticSlots">>;
 }
 
 export interface CharacterEventPayload {

@@ -219,6 +219,16 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
   and `spawn` takes the class path as its `enemyId`; any class path not listed is refused as an unknown
   id. `status()` gains `moddedEnemies`. An older host leaves the list out with one warning, so the catalog
   and `spawn` stay as before.
+- `hmp-characters` cosmetics on ArcaneMP `1.16` or newer. The `appearance` export gains
+  `setCosmetic(player, slot, cosmetic)`, `getCosmetics(player)` and `clearCosmetics(player)`: a gear
+  look or 1-4 meshes in a named slot, worn over the character's own look on every client and saved with
+  the active character under the `cosmetics` metadata key. The server checks each cosmetic the way the
+  host does (slot name, never a gear slot, at most 8 slots, asset paths, offsets, materials and `hides`)
+  and refuses the rest. A save that fails takes the cosmetic off again. Saved slots are worn again on each
+  load and come off on unload, so a switch never carries one character's cosmetics to the next.
+  `"cosmetics": false` in `data/hmp-characters.json` (or `HMP_CHARACTERS_COSMETICS=false`) turns them
+  off, and `"cosmeticSlots"` limits the slot names other resources may fill. An older host, or cosmetics
+  turned off, wears nothing, and the API resolves `false` and keeps what is saved.
 
 ### Changed
 

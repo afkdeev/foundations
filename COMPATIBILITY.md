@@ -127,6 +127,8 @@ New features that need `1.16` switch off on an older host:
 - `hmp-world` `policy.sanctuaryStations` takes the game's own prompt off the Room of Requirement's
   potting tables, potion stations or looms with `Sanctuary.setNativeStations`. An older host leaves every
   station to the game.
+- `hmp-characters` wears saved cosmetics with `player.setCosmetic`. An older host wears none; the cosmetics
+  API resolves `false` and keeps what is saved.
 
 ## Identity compatibility
 

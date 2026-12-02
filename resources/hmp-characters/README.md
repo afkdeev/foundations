@@ -31,7 +31,7 @@ offers neither and does not ask for a dormitory.
 ## Responsibilities
 
 - `hmp-core` owns character IDs, slots, account ownership and lifecycle.
-- `hmp-characters` owns the selection and creator UIs plus the `look`/`transmog` character metadata keys.
+- `hmp-characters` owns the selection and creator UIs plus the `look`/`transmog`/`cosmetics` character metadata keys.
 - `hmp-inventory` owns character-keyed inventory data; this resource asks it to restore the vanilla starting gear when a character is created.
 - Future housing, progression and location resources own their own character-keyed data.
 
@@ -44,7 +44,7 @@ There is no second character database and no nickname-as-identity fallback.
    Saved looks (stored as JSON objects) follow as one bounded message per character so the
    selector never waits for every portrait before becoming usable.
 3. Selection calls `hmp-core.characters.select` and remembers the last character on the account.
-4. During `hmp:character:loading`, the stored look is applied and its native reload acknowledgement is awaited before transmog is restored and the core emits `loaded`.
+4. During `hmp:character:loading`, the stored look is applied and its native reload acknowledgement is awaited before transmog and saved cosmetics are restored and the core emits `loaded`.
 
 After creator confirmation, the server records the current appearance revision and waits for a newer
 `playerAppearanceChanged` publication. That publication is emitted only after the game's native
@@ -70,6 +70,41 @@ await Characters.appearance.clearTransmog(player);
 
 The appearance API validates new transmogs against the Framework's built-in human-character allowlist,
 applies them immediately, and persists them on the active character. Clearing restores the saved look.
+
+## Cosmetics
+
+On ArcaneMP `1.16` or newer a character can wear cosmetics: a piece of gear's look, or one to four
+meshes, in a named slot on top of what they wear. Every client draws it, the player's own included. It
+is only drawn: inventory, gear and stats are untouched. Other resources fill slots through the
+appearance export, and each slot is saved with the active character:
+
+```js
+const Characters = Imports.get("hmp-characters");
+await Characters.appearance.setCosmetic(player, "Ears", { gear: "Head_034_Basic" });
+await Characters.appearance.setCosmetic(player, "Hat", {
+    meshes: [{ path: "/Game/Props/SM_Hat.SM_Hat", socket: "head", offset: { z: 12, scale: 1.1 } }],
+    hides: ["Ears"],
+});
+await Characters.appearance.getCosmetics(player); // { Ears: { gear: ... }, Hat: { meshes: [...] } }
+await Characters.appearance.setCosmetic(player, "Hat", null);
+await Characters.appearance.clearCosmetics(player);
+```
+
+A slot name is 1-32 letters, digits and underscores starting with a letter, matched without regard to
+case. It is never a gear slot (`Head`, `Face`, `Neck`, `Hand`, `Back`, `Outfit`). A character wears at
+most 8 slots. The server checks every cosmetic the way the host does before it reaches the player: one
+`gear` id or 1-4 `meshes` with asset paths, sockets, offsets and at most 4 materials each, and at most 8
+`hides`. It rejects anything else with a `TypeError` or `RangeError`. `cosmeticSlots` in the config limits
+the slot names other resources may fill.
+
+The cosmetic is worn at once and then saved; when the save fails it comes off again. Each time the
+character loads, the saved slots are worn again, and they come off when the character unloads, so the
+next character starts from its own set. A slot another resource filled with `player.setCosmetic`
+directly is left alone. Cosmetics do not show while a transmog is worn.
+
+On a host before ArcaneMP `1.16`, or with `"cosmetics": false`, `setCosmetic` and `clearCosmetics`
+resolve `false` and change nothing. Saved cosmetics stay in the database and are worn again once the
+host supports them.
 
 ## Switch policy
 
@@ -124,7 +159,9 @@ Optional `data/hmp-characters.json`:
     { "itemId": "Face_005_Basic", "identified": true, "equipped": false }
   ],
   "title": "Choose Your Wizard",
-  "subtitle": "Every story begins with a name."
+  "subtitle": "Every story begins with a name.",
+  "cosmetics": true,
+  "cosmeticSlots": []
 }
 ```
 
@@ -133,5 +170,10 @@ any catalog item ID and the supported native options (`count`, `variation`, `ide
 and the other item flags). Set the array to `[]` to grant nothing. There is intentionally no separate
 enable flag. When the key is absent, these four vanilla items remain the default.
 
+`cosmetics: false` turns cosmetics off: nothing saved is worn and the API changes nothing.
+`cosmeticSlots` lists the slot names other resources may fill, such as `["Hat", "Ears"]`; the default
+`[]` allows any valid slot name.
+
 Environment overrides are available through `HMP_CHARACTERS_CONFIG`,
-`HMP_CHARACTERS_AUTO_OPEN`, `HMP_CHARACTERS_ALLOW_DELETE` and `HMP_CHARACTERS_COMMAND`.
+`HMP_CHARACTERS_AUTO_OPEN`, `HMP_CHARACTERS_ALLOW_DELETE`, `HMP_CHARACTERS_COMMAND` and
+`HMP_CHARACTERS_COSMETICS`.

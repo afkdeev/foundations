@@ -302,6 +302,43 @@ declare global {
         unequip(slot: string, callback?: HogwartsMpGearCallback): number;
     }
 
+    /** Where a held prop sits against its socket: degrees, each held within 360, and cm, each held within 500. */
+    interface HogwartsMpPropOffset {
+        pitch?: number;
+        yaw?: number;
+        roll?: number;
+        x?: number;
+        y?: number;
+        z?: number;
+        /** One number, or `{ x, y, z }` per axis (a missing axis is 1); a negative axis mirrors. Each axis held to 0.01-100 in size. */
+        scale?: number | Partial<HogwartsMpVector3>;
+    }
+
+    /** A mesh `player.setCosmetic` attaches, held as `equipProp` holds a prop. */
+    interface HogwartsMpCosmeticMesh {
+        /** A StaticMesh or SkeletalMesh asset path. */
+        path: string;
+        /** Body-mesh socket or bone to attach at. Default "head", the body's head bone. */
+        socket?: string;
+        offset?: HogwartsMpPropOffset;
+        /** A material per slot, by slot index 0-63 (at most 4): `{ 0: "/Game/.../MI_X.MI_X" }`. */
+        materials?: Record<number, string>;
+    }
+
+    /** What `player.setCosmetic` puts in a cosmetic slot: the look of a GearID, or 1-4 meshes. */
+    type HogwartsMpCosmeticOptions =
+        | {
+            /** The GearID whose look is worn, whatever slot that gear belongs to. */
+            gear: string;
+            /** Other cosmetic slots that show nothing while this one is worn, at most 8. */
+            hides?: string[];
+        }
+        | {
+            meshes: HogwartsMpCosmeticMesh[];
+            /** Other cosmetic slots that show nothing while this one is worn, at most 8. */
+            hides?: string[];
+        };
+
     interface HogwartsMpPlayer {
         id: number;
         nickname: string;
@@ -335,6 +372,8 @@ declare global {
         setLook?(look: HogwartsMpLook | string, callback?: HogwartsMpAppearanceCallback): number;
         getTransmog?(): string;
         setTransmog?(transmog: string): void;
+        /** Fills a cosmetic slot with a GearID's look or 1-4 meshes on top of what they wear, on every client; null empties it. ArcaneMP 1.16 or newer. */
+        setCosmetic?(slot: string, cosmetic: HogwartsMpCosmeticOptions | null): void;
         emit(eventName: string, payload?: unknown): void;
         teleport(x: number, y: number, z: number, options?: HogwartsMpTeleportOptions): number;
         /** Where this player's loads stand them, ahead of World.spawn: the connect load if set in playerConnect, then respawns without a position. null falls back to World.spawn. */
