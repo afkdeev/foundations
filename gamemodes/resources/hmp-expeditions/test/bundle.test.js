@@ -120,6 +120,38 @@ function runClient() {
     clientHandlers.get("hmp-expeditions:hud")(JSON.stringify({ active: true, expedition: "Camp", phase: "running", stage: 1, stages: 1, remaining: 2, boss: true, remainingMs: 1000, recordMs: 0 }));
     clientHandlers.get("hmp-expeditions:hud")(JSON.stringify({ active: false }));
     assert.deepStrictEqual([views, shapes.size], [["open", "closed"], 0]);
+
+    // A host that traces puts the ring on the floor it finds, and keeps looking while the floor has not streamed in.
+    let floor = null;
+    const retries = [];
+    const realSetInterval = global.setInterval;
+    const realClearInterval = global.clearInterval;
+    global.setInterval = (handler) => { retries.push(handler); return retries.length; };
+    global.clearInterval = (id) => { retries[id - 1] = null; };
+    global.World = { lineTrace: (start, end, options) => {
+        assert.deepStrictEqual([start.z, end.z, options.objectTypes], [53, -997, ["worldStatic"]]);
+        return floor === null ? null : { location: { x: 1, y: 2, z: floor } };
+    } };
+    try {
+        clientHandlers.get("hmp-expeditions:objective")(JSON.stringify({ active: true, x: 1, y: 2, z: 3, boss: false }));
+        assert.deepStrictEqual([shapes.get("hmp-expeditions:objective").ground, shapes.get("hmp-expeditions:objective").center.z, retries.length], [true, 3, 1]);
+        retries[0]();
+        assert.strictEqual(shapes.get("hmp-expeditions:objective").center.z, 3, "no floor yet: the ring stays where it was");
+        floor = -90;
+        retries[0]();
+        assert.deepStrictEqual([shapes.get("hmp-expeditions:objective").ground, shapes.get("hmp-expeditions:objective").center.z, retries[0]], [false, -88, null]);
+        clientHandlers.get("hmp-expeditions:objective")(JSON.stringify({ active: true, x: 1, y: 2, z: 3, boss: true }));
+        assert.deepStrictEqual([shapes.get("hmp-expeditions:objective").center.z, retries.length], [-88, 1], "a loaded floor draws at once");
+        floor = null;
+        clientHandlers.get("hmp-expeditions:objective")(JSON.stringify({ active: true, x: 1, y: 2, z: 3, boss: true }));
+        assert.strictEqual(retries.length, 2);
+        clientHandlers.get("hmp-expeditions:objective")(JSON.stringify({ active: false }));
+        assert.deepStrictEqual([retries[1], shapes.size], [null, 0], "a cleared objective stops looking");
+    } finally {
+        global.setInterval = realSetInterval;
+        global.clearInterval = realClearInterval;
+        delete global.World;
+    }
     clientHandlers.get("resourceStop")("hmp-expeditions");
 }
 

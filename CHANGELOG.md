@@ -281,6 +281,10 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 
 ### Fixed
 
+- `hmp-expeditions` puts a stage's ring on the floor the client traces under the stage's point. The
+  shape's `ground` drop finds nothing on a floor the client has not streamed in yet, which left the ring
+  in the air at the point's height when the next stage was far away; the client now traces again every
+  2 seconds until the floor loads. A host without `World.lineTrace` keeps the `ground` drop alone.
 - `hmp-inventory` reads an open screen's inventory once per player at a time. Each change to an open
   inventory read it again from the database, three queries each, so a burst of changes ran that many
   reads side by side; changes that land while a read runs now fold into one more read after it.
