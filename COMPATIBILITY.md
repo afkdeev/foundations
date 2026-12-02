@@ -118,6 +118,8 @@ New features that need `1.16` switch off on an older host:
   `setAimEnabled`, checks a defined spell's target from `cast.target` of `playerSpellCast`, and fizzles a
   refused cast with `Spells.fizzle()`. On an older host the server keeps its casting locks and refuses casts
   reported under one, but the client holds nothing and plays no fizzle, and no cast target is checked.
+- `hmp-spells` spoken incantations, off by default, listen through `Speech.listen` and the client
+  `incantation` event. A client without `Speech` hears no incantations.
 
 ## Identity compatibility
 

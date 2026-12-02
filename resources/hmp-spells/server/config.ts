@@ -115,6 +115,7 @@ function loadConfig(Hmp: HmpLibServer<HmpSpellPlayer>, options: { env?: NodeJS.P
         fizzleRefusedCasts: true,
         castingLock: { enabled: true, aim: true, whileDowned: false, whileHeldBy: [] },
         castTargets: { enabled: true, maxDistance: 8000, rangeSlack: 500 },
+        speech: { enabled: false, cast: true, maxPerSecond: 2 },
     };
     const loaded = Hmp.config.load<SpellConfig & Record<string, unknown>>(env.HMP_SPELLS_CONFIG || "data/hmp-spells.json", {
         cwd: options.cwd || process.cwd(), defaults: defaults as SpellConfig & Record<string, unknown>,
@@ -151,6 +152,12 @@ function loadConfig(Hmp: HmpLibServer<HmpSpellPlayer>, options: { env?: NodeJS.P
         maxDistance: distance(targets.maxDistance, 8000),
         rangeSlack: distance(targets.rangeSlack, 500),
     };
+    const spoken = loaded.speech && typeof loaded.speech === "object" ? loaded.speech : defaults.speech;
+    const speech = {
+        enabled: spoken.enabled === true,
+        cast: spoken.cast !== false,
+        maxPerSecond: Math.max(1, Math.min(10, Math.floor(Number(spoken.maxPerSecond) || 2))),
+    };
     // config.load replaces arrays wholesale, so an owner stating `rules` drops the baseline entirely.
     // Restore it rather than exempt it: a rule of the same id replaces it, and any deny at priority
     // 900 or stronger still beats it, so denying Protego for a wandless minigame keeps working.
@@ -167,6 +174,7 @@ function loadConfig(Hmp: HmpLibServer<HmpSpellPlayer>, options: { env?: NodeJS.P
         fizzleRefusedCasts: loaded.fizzleRefusedCasts !== false,
         castingLock,
         castTargets,
+        speech,
     };
 }
 

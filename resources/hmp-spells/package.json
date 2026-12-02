@@ -8,7 +8,7 @@
   "main": "dist/server.js",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "tsx test/spells.test.ts && tsx test/casting.test.ts",
+    "test": "tsx test/spells.test.ts && tsx test/casting.test.ts && tsx test/speech.test.ts",
     "typecheck": "tsc -p tsconfig.json",
     "smoke": "node test/bundle.test.js"
   },
@@ -26,7 +26,7 @@
     "files": [
       "dist/client.js"
     ],
-    "exports": ["catalog", "policy", "rules", "providers", "definitions", "grants", "lessons", "loadouts", "casting", "status", "clientStatus", "loadout", "cooldowns", "setLoadoutSlot", "cast", "importNativeAssignments", "castingState"],
+    "exports": ["catalog", "policy", "rules", "providers", "definitions", "grants", "lessons", "loadouts", "casting", "status", "clientStatus", "loadout", "cooldowns", "setLoadoutSlot", "cast", "castSpell", "importNativeAssignments", "castingState"],
     "resourceDependencies": [
       { "name": "hmp-lib", "version": "0.12.0" },
       { "name": "hmp-core", "version": "0.12.0" }

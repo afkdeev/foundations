@@ -268,6 +268,18 @@ export interface HmpSpellCastingApi<P = HmpSpellPlayer> {
     state(player: P): HmpSpellCastingState;
 }
 
+/** The `hmp:spells:incantation` payload: a spoken incantation the server mapped to a spell the caster's policy unlocks. Still the client's word. */
+export interface HmpSpellIncantationReport<P = HmpSpellPlayer> {
+    player: P;
+    character: HmpCoreCharacter | null;
+    /** The incantation id the client heard: the spell's gameplay name. */
+    id: string;
+    name: string;
+    lockId: string;
+    advisory: true;
+    receivedAt: string;
+}
+
 /** The `hmp:spells:stopped` payload: a toggle spell the caster had on went off. The caster's client's word too. */
 export type HmpSpellStopReport<P = HmpSpellPlayer> = Omit<HmpSpellCastReport<P>, "cast">;
 

@@ -25,6 +25,13 @@ export interface SpellConfig {
         maxDistance: number;
         rangeSlack: number;
     };
+    speech: {
+        /** Clients listen for the incantations of the spells their policy unlocks. */
+        enabled: boolean;
+        /** A checked incantation casts the spell from the caster's active set. */
+        cast: boolean;
+        maxPerSecond: number;
+    };
 }
 
 // The server half of the host's Spells global; a host without Spells.define has none of it.

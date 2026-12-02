@@ -3,7 +3,7 @@ import serviceModule = require("./service");
 import targetsModule = require("./targets");
 import type { HmpCore } from "../../hmp-core/types";
 import type { HmpLibServer } from "../../hmp-lib/types";
-import type { HmpSpellCastRefusal, HmpSpellCastRefusedReport, HmpSpellCastReport, HmpSpellLoadoutAssignments, HmpSpellPlayer } from "../types";
+import type { HmpSpellCastRefusal, HmpSpellCastRefusedReport, HmpSpellCastReport, HmpSpellIncantationReport, HmpSpellLoadoutAssignments, HmpSpellPlayer } from "../types";
 import type { TargetEntity, TargetLookup, TargetPlayer } from "./internal";
 
 const { loadConfig } = configModule;
@@ -56,6 +56,7 @@ Events.onClient("hmp-spells:ready", (player: HmpSpellPlayer) => {
 Events.on("playerConnect", safeSync);
 Events.on("playerDisconnect", (player: HmpSpellPlayer) => {
     castWindows.delete(Number(player.id));
+    speechWindows.delete(Number(player.id));
     spells.forgetPlayer(player);
 });
 Events.on("hmp:session:ready", (session: unknown) => {
@@ -230,6 +231,36 @@ Events.onClient("hmp-spells:stopped", (player: HmpSpellPlayer, raw: unknown) => 
     const spell = String(payload.spell || "").slice(0, 500);
     const name = spells.definitions.get(spell) ? spell : String(payload.name || "").slice(0, 100);
     reportSpell("hmp:spells:stopped", player, spell, name);
+});
+
+// A spoken incantation is the client's claim that its player said it. The server maps it only to a game spell
+// the caster's policy unlocks; anything else is dropped.
+const speechWindows = new Map<number, { startedAt: number; count: number }>();
+Events.onClient("hmp-spells:incantation", (player: HmpSpellPlayer, raw: unknown) => {
+    if (!config.speech.enabled) return;
+    const now = Date.now();
+    const current = speechWindows.get(Number(player.id));
+    const window = !current || now - current.startedAt >= 1000 ? { startedAt: now, count: 0 } : current;
+    window.count++;
+    speechWindows.set(Number(player.id), window);
+    if (window.count > config.speech.maxPerSecond) return;
+    const id = String(parsePayload(raw).id || "");
+    if (!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(id)) return;
+    // Only a name the catalog knows; a raw lock id or an unknown name maps to nothing.
+    const spell = spells.catalog.list().find((entry) => entry.name.toLowerCase() === id.toLowerCase());
+    if (!spell) return;
+    void spells.policy.resolve(player).then((resolution) => {
+        if (!resolution.character || !resolution.policy.unlockSpells.includes(spell.lockId)) {
+            logger.debug(`Ignored incantation ${id} from #${player.id}: not unlocked`);
+            return;
+        }
+        const report: HmpSpellIncantationReport<HmpSpellPlayer> = {
+            player, character: resolution.character, id, name: spell.name, lockId: spell.lockId,
+            advisory: true, receivedAt: new Date(now).toISOString(),
+        };
+        Events.emit("hmp:spells:incantation", report);
+        if (config.speech.cast) player.emit("hmp-spells:speech-cast", JSON.stringify({ id }));
+    }).catch((error) => logger.debug(`Ignored incantation from #${player.id}: ${messageOf(error)}`));
 });
 
 async function isAdmin(player: HmpSpellPlayer): Promise<boolean> {

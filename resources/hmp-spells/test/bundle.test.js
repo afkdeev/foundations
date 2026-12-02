@@ -12,6 +12,7 @@ const logger = { info() {}, warn(message) { warnings.push(message); }, error() {
 const configured = {
     definitions: [{ id: "Firestorm", base: "Confringo", stats: { damage: 40 } }, { id: "Icebolt", base: "Typo" }],
     lessons: [{ id: "FirestormLesson", spell: "Firestorm", lesson: { title: "Firestorm", look: "Incendio" } }],
+    speech: { enabled: true },
 };
 const serverReplies = [];
 const chat = [];
@@ -109,7 +110,7 @@ global.Spells = {
 };
 global.Game = { notify() {} };
 require(path.resolve(__dirname, "..", "dist", "client.js"));
-assert.deepStrictEqual([...clientExports.keys()], ["clientStatus", "loadout", "cooldowns", "setLoadoutSlot", "cast", "importNativeAssignments", "castingState"]);
+assert.deepStrictEqual([...clientExports.keys()], ["clientStatus", "loadout", "cooldowns", "setLoadoutSlot", "cast", "castSpell", "importNativeAssignments", "castingState"]);
 // A HogwartsMP 1.15 client has no LocalPlayer casting holds and no fizzle: the server's word is kept, nothing throws.
 clientHandlers.get("hmp-spells:casting")(JSON.stringify({ casting: true, aim: true }));
 assert.deepStrictEqual(clientExports.get("castingState")(), { casting: true, aim: true });
@@ -138,6 +139,9 @@ assert.ok(clientHandlers.has("spellLearningFinished"));
 // HogwartsMP 1.9.2 has no SpellLearning.define, so an offered lesson fails as unsupported.
 clientHandlers.get("hmp-spells:lesson")(JSON.stringify({ token: 1, id: "FirestormLesson", lesson: { title: "Firestorm" } }));
 assert.deepStrictEqual([clientEmits.at(-1).name, JSON.parse(clientEmits.at(-1).payload)], ["hmp-spells:lesson-finished", { token: 1, status: "failed", reason: "unsupported" }]);
+// HogwartsMP 1.15 has no Speech: a policy that turns it on changes nothing and throws nothing.
+clientHandlers.get("hmp-spells:policy")({ unlockSpells: ["Spell_Lumos"], bonusLoadouts: null, characterId: 1, assignments: null, speech: true });
+assert.strictEqual(clientHandlers.get("hmp-spells:speech-cast")(JSON.stringify({ id: "Lumos" })), false);
 clientHandlers.get("resourceStop")("hmp-spells");
 // ArcaneMP 1.16: the lock goes through the host's own casting and aim holds, and a refused cast fizzles.
 const holds = [];
@@ -157,6 +161,26 @@ assert.strictEqual(clientHandlers.get("hmp-spells:fizzle")(JSON.stringify({ spel
 assert.strictEqual(fizzles, 1);
 clientHandlers.get("resourceStop")("hmp-spells");
 assert.deepStrictEqual(holds.splice(0), ["casting true"], "stopping hmp-spells gives the casting hold back");
+// ArcaneMP 1.16: the client listens for the unlocked spells, forwards what it hears and casts what the server agrees to.
+const heardLists = [];
+global.Speech = {
+    listen: (ids) => heardLists.push([...ids]), stop: () => heardLists.push([]),
+    isAvailable: () => true, incantations: () => ["Lumos", "Accio"],
+};
+clientHandlers.clear();
+clientEmits.length = 0;
+delete require.cache[path.resolve(__dirname, "..", "dist", "client.js")];
+require(path.resolve(__dirname, "..", "dist", "client.js"));
+clientHandlers.get("hmp-spells:policy")({
+    unlockSpells: ["Spell_Lumos"], bonusLoadouts: null, characterId: 1, speech: true,
+    assignments: [["native:Lumos", null, null, null], [null, null, null, null], [null, null, null, null], [null, null, null, null]],
+});
+assert.deepStrictEqual(heardLists.splice(0), [["Lumos"]]);
+clientHandlers.get("incantation")({ id: "Lumos" });
+assert.deepStrictEqual([clientEmits.at(-1).name, JSON.parse(clientEmits.at(-1).payload)], ["hmp-spells:incantation", { id: "Lumos" }]);
+assert.strictEqual(clientHandlers.get("hmp-spells:speech-cast")(JSON.stringify({ id: "Lumos" })), true);
+clientHandlers.get("resourceStop")("hmp-spells");
+assert.deepStrictEqual(heardLists.splice(0), [[]], "stopping hmp-spells stops listening");
 async function assignmentSaveContract() {
     // Defining the configured spells re-syncs connected players; start from a quiet reply log.
     await new Promise(setImmediate);
@@ -262,6 +286,21 @@ async function assignmentSaveContract() {
     await new Promise(setImmediate);
     assert.deepStrictEqual(serverEmits.filter((event) => event.name === "hmp:spells:cast-refused").map((event) => event.payload.reason), ["target-range", "target-missing"]);
     assert.deepStrictEqual(casts().map((report) => report.cast.target), [{ kind: "point", id: null, point: { x: 2900, y: 0, z: 0 } }]);
+
+    // An incantation maps only to a spell the caster's policy unlocks, and the server tells the client to cast it.
+    serverReplies.length = 0;
+    serverEmits.length = 0;
+    const incantation = serverHandlers.get("client:hmp-spells:incantation");
+    incantation(player, JSON.stringify({ id: "Stupefy" }));
+    incantation(player, JSON.stringify({ id: "Incendio" }));
+    await new Promise(setImmediate);
+    const heard = serverEmits.filter((event) => event.name === "hmp:spells:incantation").map((event) => event.payload);
+    assert.deepStrictEqual(heard.map((report) => [report.id, report.lockId, report.advisory]), [["Stupefy", "Spell_Stupefy", true]]);
+    assert.deepStrictEqual(serverReplies.map((reply) => [reply.name, JSON.parse(reply.payload)]), [["hmp-spells:speech-cast", { id: "Stupefy" }]]);
+    incantation(player, JSON.stringify({ id: "Stupefy" }));
+    incantation(player, JSON.stringify({ id: "Spell_Stupefy" }));
+    await new Promise(setImmediate);
+    assert.strictEqual(serverReplies.length, 1, "past maxPerSecond, and a raw lock id, map to nothing");
 
     serverHandlers.get("resourceStop")("hmp-spells");
     assert.deepStrictEqual(removedSpells, ["Firestorm"], "stopping hmp-spells removes the spells it defined");

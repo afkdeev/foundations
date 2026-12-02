@@ -239,6 +239,19 @@ function createSpellClient(dependencies: ClientDependencies) {
         return { accepted: false, slot, spellName: spellRef, reason: `spell '${spellRef}' has no cast adapter` };
     }
 
+    // A spell by name, from the active set's slot holding it: the Bombarda and Expulso names share a lock, so
+    // slots are matched by lock. Refused like cast() when the spell is on no slot of the set.
+    function castSpell(name: string): NativeSpellCastResult {
+        const lockId = catalog.resolve(String(name || ""));
+        const index = activeLoadout();
+        const slot = lockId ? assignments[index].findIndex((spellRef) => {
+            const nativeName = nativeNameOf(resolveSpell(spellRef));
+            return !!nativeName && catalog.resolve(nativeName) === lockId;
+        }) : -1;
+        if (slot < 0) return { accepted: false, slot, spellName: name, reason: `spell '${name}' is not on the active set` };
+        return cast(slot);
+    }
+
     // API events raised by our own projection are informational for other resources; Foundations
     // already owns that state. External raw API calls and stock-menu events are imported by diffing
     // against the last native projection, preserving unrelated provider-backed slots that project
@@ -363,7 +376,7 @@ function createSpellClient(dependencies: ClientDependencies) {
 
     dependencies.events.emitServer("hmp-spells:ready");
     return Object.freeze({
-        apply, acknowledgeAssignments, loadout, cooldowns, setLoadoutSlot, cast, importNativeAssignments,
+        apply, acknowledgeAssignments, loadout, cooldowns, setLoadoutSlot, cast, castSpell, importNativeAssignments,
         diagnostic, reportCast, reportStop, startLesson, lessonFinished, cancelLesson, stop,
         status: () => ({ ready, stopped, characterId, assignments, providers, assignmentsDirty, policy: current }),
     });

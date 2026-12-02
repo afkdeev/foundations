@@ -154,6 +154,8 @@ function createSpellService<P extends HmpSpellPlayer>(dependencies: SpellDepende
             characterId: resolution.character?.id ?? null,
             assignments: resolution.assignments,
             providers: resolution.providers,
+            // The client listens for these spells' incantations only while the server does.
+            speech: config.speech.enabled,
         }));
         synced.add(Number(player.id));
         return resolution.policy;

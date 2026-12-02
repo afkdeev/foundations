@@ -235,7 +235,8 @@ fails at once as `unsupported`, the player is told so, and nothing is granted.
 - `casting.lock/unlock/clear/list/isLocked/state/enabled` hold a player's casting off (see below).
 - `status()` reports catalog, rule, synchronization, and lifecycle state.
 
-The client resource exposes `loadout`, `setLoadoutSlot`, and explicit `cast` against Foundations state.
+The client resource exposes `loadout`, `setLoadoutSlot`, and explicit `cast` against Foundations state;
+`castSpell(name)` casts a spell by name from the active set's slot holding it, refused for one on no slot.
 Native slots continue through the game's normal input path, including the player's key bindings.
 `importNativeAssignments()` handles stock-menu and direct native-API changes; login restores stored
 assignments instead of capturing the previous character's native diamond.
@@ -331,6 +332,28 @@ These events are client-reported and therefore forgeable, from any source: the h
 caster's client's word too, checked only for a defined id and a wand tip within 5 m. They are rate-limited
 for operational safety (`maxCastReportsPerSecond` covers casts and stops together), but they must not
 authorize damage, currency, quest rewards, anti-cheat action, or other consequential state.
+
+## Spoken incantations
+
+Players can cast by saying a spell's incantation into their voice chat microphone. It is off by default:
+
+```json
+"speech": { "enabled": true, "cast": true, "maxPerSecond": 2 }
+```
+
+With it on, each client listens through the host's `Speech.listen` for the incantations of the spells its
+policy unlocks, from the fixed list the client can hear (`Speech.incantations()`: gameplay names, so Expulso is
+said "Bombarda"), and the list follows every policy sync, so a revoked spell is no longer heard. Recognition
+runs on the player's machine and sends no audio; a push-to-talk player is heard only while transmitting.
+
+What the client hears is only its claim. It sends the id to the server, which drops it past `maxPerSecond`, for
+a name its catalog doesn't know, or for a spell the caster's current policy doesn't unlock. An incantation that
+stands raises `hmp:spells:incantation` with `player`, `character`, `id`, `name`, `lockId`, `advisory: true`
+and `receivedAt`, and with `cast` the server tells the client to cast it: the client casts the active set's slot
+holding that spell, through the same checks as `cast(slot)` (revoked, cooling down). A spell on no slot of the
+active set is not cast. `"cast": false` leaves the casting to a resource listening for `hmp:spells:incantation`.
+
+Speech needs ArcaneMP `1.16` or newer. An older client has no `Speech` and hears nothing, whatever the setting.
 
 ## Closed-testing command
 

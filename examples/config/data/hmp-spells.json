@@ -20,6 +20,11 @@
     "maxDistance": 8000,
     "rangeSlack": 500
   },
+  "speech": {
+    "enabled": false,
+    "cast": true,
+    "maxPerSecond": 2
+  },
   "definitions": [
     {
       "id": "Firestorm",

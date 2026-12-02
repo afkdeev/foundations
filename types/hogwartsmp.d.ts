@@ -1176,6 +1176,19 @@ declare global {
         readonly status: "completed" | "cancelled" | "failed";
         readonly reason: string | null;
     }
+    /**
+     * Client (ArcaneMP `1.16` or newer): spoken incantations from a fixed list, heard on the voice chat's microphone.
+     * Nothing is cast; the `incantation` event names an id this resource listens for, and is the client's claim.
+     */
+    const Speech: {
+        /** Replaces this resource's list; throws a TypeError for an id `incantations()` does not list. */
+        listen(ids: string[]): void;
+        stop(): void;
+        /** The speech model is installed and loaded, and the voice chat microphone is open. */
+        isAvailable(): boolean;
+        /** Every id this client can hear: the spell's gameplay name, as `Spells.loadout()` names it. */
+        incantations(): string[];
+    };
     /** Client: the game's spell lesson, run on this client only; it grants nothing. */
     const SpellLearning: {
         /** A stock lesson or an id this resource defined; one lesson runs client-wide, and a refusal says why. */
