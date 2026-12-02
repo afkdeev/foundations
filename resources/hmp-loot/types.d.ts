@@ -2,6 +2,8 @@ export interface HmpLootPlayer {
     id: number;
     nickname: string;
     sendChat?(message: string): void;
+    /** Sends this player's client an event; how hmp-loot tells it which of the game's own loot to refuse. */
+    emit?(eventName: string, payload?: string): void;
 }
 
 export type HmpLootKind = "chest" | "moonstone" | "foragable";
@@ -93,7 +95,10 @@ export interface HmpLootStatus {
     lastError: string;
     lootables: number;
     records: number;
-    /** Families of the game's own loot this resource switched off, under "server" too. */
+    /**
+     * Families of the game's own loot this resource switched off, under "server" too. On ArcaneMP 1.16 or newer,
+     * chests and pouches count when each client refuses them (worldLootRequest).
+     */
     suppressedGameLoot: HmpLootFamilies;
     /** The policy this resource put each family under; null for one it left as it found it. */
     gameLoot: Record<HmpLootSpotFamily, HmpLootPolicy | null>;

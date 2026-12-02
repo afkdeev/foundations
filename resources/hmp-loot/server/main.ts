@@ -23,18 +23,17 @@ const database = Imports.get<HmpMySQL>("hmp-mysql");
 const core = Imports.get<HmpCore<HmpLootPlayer>>("hmp-core");
 const logger = Hmp.logger.create("hmp-loot");
 const config = loadConfig(Hmp);
-// A server build without the builtins degrades at startup instead of failing to load.
-const native = typeof Lootables === "undefined" || typeof World === "undefined" || typeof World.suppressLoot !== "function" ? null : { lootables: Lootables, world: World };
+// A server build without the builtins degrades at startup instead of failing to load. World's loot switches
+// differ by host (suppressLoot up to HogwartsMP 1.15, setLootPolicy from 1.11); the service checks each one.
+const native = typeof Lootables === "undefined" || typeof World === "undefined" ? null : { lootables: Lootables, world: World };
 const missing = {
     place: () => { throw new Error("this server build has no Lootables builtin"); },
     setItems: () => false, setView: () => false, remove: () => false,
-    lootSuppressed: { chests: false, moonstones: false, foragables: false, pouches: false },
-    suppressLoot: () => false,
 };
 const service = createLootService<HmpLootPlayer>({
     config,
     lootables: native?.lootables ?? missing,
-    world: native?.world ?? missing,
+    world: native?.world ?? {},
     spots: typeof LootSpots === "undefined" ? null : LootSpots,
     repository: createRepository(database),
     migrations,
@@ -42,6 +41,7 @@ const service = createLootService<HmpLootPlayer>({
     players: () => PlayerManager.getAll() as HmpLootPlayer[],
     logger,
     emit: (eventName, payload) => { Events.emit(eventName, payload); },
+    send: (player, eventName, payload) => { player.emit?.(eventName, payload); },
 });
 
 Exports.register("lootables", service.lootables);
@@ -67,6 +67,8 @@ Events.on("lootSpotTaken", (player: HmpLootPlayer, spotId: string, items: HmpLoo
     try { service.spotTaken(player, spotId, items); }
     catch (error) { logger.warn(`Could not raise a take of loot spot ${spotId} by #${player.id}: ${messageOf(error)}`); }
 });
+// The client asks once its script runs, so a player who joins mid-startup is told by the broadcast in ready().
+Events.onClient("hmp-loot:ready", (player: HmpLootPlayer) => service.syncWorldLoot(player));
 Events.on("playerConnect", (player: HmpLootPlayer) => safeSync(player));
 Events.on("hmp:session:ready", (payload: unknown) => safeSync(playerFromPayload(payload)));
 Events.on("hmp:character:loaded", (payload: unknown) => safeSync(playerFromPayload(payload)));

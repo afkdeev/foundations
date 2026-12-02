@@ -42,13 +42,18 @@ export interface NativeLootables<P> {
     remove(id: number): boolean;
 }
 
-/** The Framework's World builtin's loot switch; lootPolicy and setLootPolicy are HogwartsMP 1.11 or newer. */
-export interface NativeWorldLoot {
-    readonly lootSuppressed: HmpLootFamilies;
-    suppressLoot(families: Partial<HmpLootFamilies>): boolean;
-    readonly lootPolicy?: Record<HmpLootSpotFamily, HmpLootPolicy>;
-    setLootPolicy?(policy: Partial<Record<HmpLootSpotFamily, HmpLootPolicy>>): boolean;
+/**
+ * The Framework's World builtin's loot switches. lootPolicy and setLootPolicy are HogwartsMP 1.11 or newer. lootSuppressed
+ * and suppressLoot are HogwartsMP 1.15 or older: ArcaneMP 1.16 removed them, and each client refuses the game's chests
+ * and coin pouches on worldLootRequest instead.
+ */
+export interface NativeWorldLoot extends Partial<HogwartsMpServerWorldLoot> {
+    readonly lootSuppressed?: HmpLootFamilies;
+    suppressLoot?(families: Partial<HmpLootFamilies>): boolean;
 }
+
+/** The game's world loot kinds a client refuses for a suppressGameLoot family, on a host without World.suppressLoot. */
+export type WorldLootKind = "chest" | "pouch";
 
 /** The Framework's LootSpots builtin (HogwartsMP 1.11 or newer), as far as this resource uses it. */
 export interface NativeLootSpots {
@@ -81,6 +86,8 @@ export interface LootDependencies<P extends HmpLootPlayer> {
     players(): P[];
     logger?: Pick<HmpLogger, "warn" | "info">;
     emit?: (eventName: string, payload: unknown) => void;
+    /** Sends one player's client an event; how clients learn which of the game's chests and pouches to refuse. */
+    send?: (player: P, eventName: string, payload: string) => void;
     now?: () => number;
     schedule?: (fn: () => void, ms: number) => () => void;
 }
@@ -94,5 +101,7 @@ export interface LootService<P extends HmpLootPlayer> extends HmpLootServer<P> {
     spotTaken(player: P, spotId: string, items: HmpLootItem[]): void;
     /** What this player's current character may take; call when a character loads or unloads. */
     sync(player: P): void;
+    /** Tells one client which of the game's own world loot kinds to refuse; call when its hmp-loot client starts. */
+    syncWorldLoot(player: P): void;
     stop(): void;
 }

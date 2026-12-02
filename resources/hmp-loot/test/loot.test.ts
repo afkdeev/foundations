@@ -60,7 +60,8 @@ function makeConfig(lootables: HmpLootDefinition[], suppressGameLoot: HmpLootFam
     };
 }
 
-// A 1.11 host: World.lootPolicy/setLootPolicy and LootSpots, with the policy another owner may have set.
+// A 1.11 to 1.15 host: World.lootPolicy/setLootPolicy and LootSpots, with the policy another owner may have set,
+// beside World.suppressLoot.
 function fakePolicyHost(found: Record<HmpLootSpotFamily, HmpLootPolicy>, suppressed: Partial<HmpLootFamilies> = {}) {
     const native = fakeNative();
     const policy = { ...found };
@@ -82,6 +83,16 @@ function fakePolicyHost(found: Record<HmpLootSpotFamily, HmpLootPolicy>, suppres
         setYield(count, kind) { spotCalls.push(`yield ${JSON.stringify(count)} ${kind ?? "*"}`); return true; },
     };
     return { ...native, world, spots, policy, policyCalls, spotCalls };
+}
+
+// An ArcaneMP 1.16 host: World.suppressLoot and World.lootSuppressed are gone; the policy and LootSpots remain.
+function fakeArcaneHost(found: Record<HmpLootSpotFamily, HmpLootPolicy>) {
+    const host = fakePolicyHost(found);
+    const world = {
+        get lootPolicy() { return { ...host.policy }; },
+        setLootPolicy: host.world.setLootPolicy,
+    };
+    return { ...host, world };
 }
 
 function captureLogger() {
@@ -337,6 +348,46 @@ async function run(): Promise<void> {
     assert.deepStrictEqual((oldEmitted[0] as HmpLootSpotTake).kind, null);
     oldService.stop();
     assert.deepStrictEqual(old.suppressedCalls.at(-1), { moonstones: false });
+
+    // An ArcaneMP 1.16 host has no World.suppressLoot: moonstones and foragables go through setLootPolicy, and each
+    // client is told to refuse the game's chests and pouches on worldLootRequest, at startup and when it asks.
+    const arcane = fakeArcaneHost({ moonstones: "native", foragables: "native" });
+    const sent: Array<[number, string, string]> = [];
+    const arcaneLog = captureLogger();
+    const arcaneService = createLootService<FakePlayer>({
+        config: makeConfig([definition("eggs", "character", 60, "foragable")], { chests: true, moonstones: true, foragables: false, pouches: true }),
+        lootables: arcane.lootables, world: arcane.world, spots: arcane.spots, repository: fakeRepository().repository, migrations: [], core: core as never,
+        players: () => [alice, bob], logger: arcaneLog.logger, send: (player, eventName, payload) => { sent.push([player.id, eventName, payload]); },
+    });
+    arcaneService.syncWorldLoot(alice);
+    assert.deepStrictEqual(sent, [], "a client that asks before startup has finished waits for the broadcast");
+    await arcaneService.ready();
+    assert.strictEqual(arcaneService.status().state, "ready", arcaneService.status().lastError);
+    assert.deepStrictEqual(arcane.suppressedCalls, [], "World.suppressLoot is not called where it does not exist");
+    assert.deepStrictEqual(arcane.policyCalls, [{ moonstones: "suppressed" }]);
+    const refuse = JSON.stringify({ refuse: ["chest", "pouch"] });
+    assert.deepStrictEqual(sent, [[1, "hmp-loot:world-loot", refuse], [2, "hmp-loot:world-loot", refuse]], "every connected client hears it once startup is done");
+    assert.deepStrictEqual(arcaneService.status().suppressedGameLoot, { chests: true, moonstones: true, foragables: false, pouches: true });
+    assert.deepStrictEqual(arcaneLog.warnings, []);
+    arcaneService.syncWorldLoot(guest);
+    assert.deepStrictEqual(sent.at(-1), [3, "hmp-loot:world-loot", refuse], "a client that starts later asks and is told");
+    assert.strictEqual(arcane.placed.size, 1, "server lootables are placed as before");
+    arcaneService.stop();
+    assert.deepStrictEqual(arcane.policyCalls.at(-1), { moonstones: "native" });
+    assert.deepStrictEqual(arcaneService.status().suppressedGameLoot, { chests: false, moonstones: false, foragables: false, pouches: false });
+
+    // On a host with World.suppressLoot the clients refuse nothing: the server switched the families off itself.
+    const legacy = fakePolicyHost({ moonstones: "native", foragables: "native" });
+    const legacySent: string[] = [];
+    const legacyService = createLootService<FakePlayer>({
+        config: makeConfig([], { chests: true, moonstones: false, foragables: false, pouches: true }),
+        lootables: legacy.lootables, world: legacy.world, spots: legacy.spots, repository: fakeRepository().repository, migrations: [], core: core as never,
+        players: () => [alice], send: (_player, _eventName, payload) => { legacySent.push(payload); },
+    });
+    await legacyService.ready();
+    assert.deepStrictEqual(legacy.suppressedCalls, [{ chests: true, pouches: true }]);
+    assert.deepStrictEqual(legacySent, [JSON.stringify({ refuse: [] })]);
+    legacyService.stop();
     console.log("hmp-loot unit tests passed");
 }
 

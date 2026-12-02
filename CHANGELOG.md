@@ -145,6 +145,14 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 
 ### Changed
 
+- `hmp-loot` runs on ArcaneMP `1.16`, which removed `World.suppressLoot` and `World.lootSuppressed`. The
+  moonstones and foragables in `suppressGameLoot` go through `World.setLootPolicy`, as on HogwartsMP `1.11` or
+  newer. The host can no longer take the game's chests and coin pouches away, so `hmp-loot` gains a client
+  script that refuses them on `worldLootRequest`: they stay in the world, but offer no prompt and the interact
+  button does nothing on them. The server names the kinds to each client when its `hmp-loot` client starts,
+  and to every connected client once startup is done; the refusals end when the resource stops. On
+  HogwartsMP `1.15` or older `World.suppressLoot` still hides them as before. The configuration is unchanged,
+  and `status().suppressedGameLoot` counts refused chests and pouches as switched off.
 - On hosts that supply `accountId`, every player's `hmp-core` session is `verified`, so every player
   passes `hmp-admin`'s `requireVerifiedIdentity` gate and the role groups in `roleRules` take effect for
   them. A staff group set on an account made before then reaches its player again once the account is

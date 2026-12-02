@@ -1,8 +1,10 @@
 import type { HmpLootDefinition, HmpLootFamilies, HmpLootItem, HmpLootPlayer, HmpLootPolicy, HmpLootRecord, HmpLootSpotFamily, HmpLootSpotTake, HmpLootState, HmpLootStatus, HmpLootTake } from "../types";
-import type { LootDependencies, LootService } from "./internal";
+import type { LootDependencies, LootService, WorldLootKind } from "./internal";
 
 const NONE: HmpLootFamilies = Object.freeze({ chests: false, moonstones: false, foragables: false, pouches: false });
 const SPOT_FAMILIES: readonly HmpLootSpotFamily[] = ["moonstones", "foragables"];
+const WORLD_LOOT_KINDS = Object.freeze({ chests: "chest", pouches: "pouch" } as const);
+const WORLD_LOOT_EVENT = "hmp-loot:world-loot";
 
 const recordId = (key: string, characterId: number | null): string => `${key}\u0000${characterId ?? 0}`;
 const messageOf = (error: unknown): string => error instanceof Error ? error.message : String(error);
@@ -30,6 +32,8 @@ function createLootService<P extends HmpLootPlayer>(dependencies: LootDependenci
     let switchedOff: Partial<HmpLootFamilies> = {};
     let policyFound: Partial<Record<HmpLootSpotFamily, HmpLootPolicy>> = {};
     let policySet: Record<HmpLootSpotFamily, HmpLootPolicy | null> = { moonstones: null, foragables: null };
+    // What each client refuses on worldLootRequest, on a host without World.suppressLoot (ArcaneMP 1.16 or newer).
+    let refusedWorldLoot: WorldLootKind[] = [];
 
     // Only for rows read at startup: a loaded take stays in effect until the sweep releases it.
     const live = (record: HmpLootRecord | undefined): boolean => !!record && (record.respawnAt === null || record.respawnAt > now());
@@ -131,13 +135,19 @@ function createLootService<P extends HmpLootPlayer>(dependencies: LootDependenci
     }
 
     // gameLoot wins for its families; one it leaves out follows suppressGameLoot. Only what differs from what
-    // the host holds now is changed, and "native" never is, so another owner's policy stands.
+    // the host holds now is changed, and "native" never is, so another owner's policy stands. A host up to
+    // HogwartsMP 1.15 switches chests and pouches off with World.suppressLoot; ArcaneMP 1.16 removed it, so each
+    // client refuses them on worldLootRequest instead, as syncWorldLoot tells it.
     function applyGameLoot(): void {
         const policyHost = typeof world.setLootPolicy === "function" && !!world.lootPolicy;
-        const found = world.lootSuppressed;
+        const switchHost = typeof world.suppressLoot === "function";
+        const found = switchHost ? world.lootSuppressed : undefined;
         const off: Partial<HmpLootFamilies> = {};
+        const refuse: WorldLootKind[] = [];
         for (const family of ["chests", "pouches"] as const) {
-            if (config.suppressGameLoot[family] && !found?.[family]) off[family] = true;
+            if (!config.suppressGameLoot[family]) continue;
+            if (!switchHost) refuse.push(WORLD_LOOT_KINDS[family]);
+            else if (!found?.[family]) off[family] = true;
         }
         const wanted: Partial<Record<HmpLootSpotFamily, HmpLootPolicy>> = {};
         for (const family of SPOT_FAMILIES) {
@@ -151,10 +161,14 @@ function createLootService<P extends HmpLootPlayer>(dependencies: LootDependenci
             if (policyHost) {
                 if (world.lootPolicy![family] !== policy) wanted[family] = policy;
             }
-            else if (!found?.[family]) off[family] = true;
+            else if (switchHost) {
+                if (!found?.[family]) off[family] = true;
+            }
+            else logger?.warn(`suppressGameLoot.${family} needs World.setLootPolicy or World.suppressLoot; this host keeps ${family} native`);
         }
+        refusedWorldLoot = refuse;
         if (Object.keys(off).length) {
-            if (!world.suppressLoot(off)) throw new Error("World.suppressLoot refused the configured families");
+            if (!world.suppressLoot!(off)) throw new Error("World.suppressLoot refused the configured families");
             switchedOff = off;
             for (const family of SPOT_FAMILIES) if (off[family]) policySet[family] = "suppressed";
         }
@@ -184,7 +198,10 @@ function createLootService<P extends HmpLootPlayer>(dependencies: LootDependenci
                     for (const definition of definitions.values()) place(definition);
                     state = "ready";
                     stopSweep = schedule(() => { void sweep(); }, config.sweepMs);
-                    for (const player of dependencies.players()) sync(player);
+                    for (const player of dependencies.players()) {
+                        sync(player);
+                        syncWorldLoot(player);
+                    }
                 }
                 catch (error) {
                     state = "degraded";
@@ -229,9 +246,17 @@ function createLootService<P extends HmpLootPlayer>(dependencies: LootDependenci
         dependencies.emit?.("hmp:loot:spotTaken", take);
     }
 
+    // A client that asks before startup has finished gets the list from the broadcast at the end of ready().
+    function syncWorldLoot(player: P): void {
+        if (state !== "ready" || !dependencies.send) return;
+        try { dependencies.send(player, WORLD_LOOT_EVENT, JSON.stringify({ refuse: refusedWorldLoot })); }
+        catch (error) { logger?.warn(`Could not tell #${player.id} which of the game's loot to refuse: ${messageOf(error)}`); }
+    }
+
     function suppressedGameLoot(): HmpLootFamilies {
         const out = { ...NONE, ...switchedOff };
         for (const family of SPOT_FAMILIES) if (policySet[family]) out[family] = true;
+        for (const family of ["chests", "pouches"] as const) if (refusedWorldLoot.includes(WORLD_LOOT_KINDS[family])) out[family] = true;
         return out;
     }
 
@@ -250,11 +275,13 @@ function createLootService<P extends HmpLootPlayer>(dependencies: LootDependenci
         ids.clear();
         keysById.clear();
         const lifted = Object.fromEntries(Object.keys(switchedOff).map((family) => [family, false]));
-        if (Object.keys(lifted).length) world.suppressLoot(lifted);
+        if (Object.keys(lifted).length) world.suppressLoot?.(lifted);
         if (Object.keys(policyFound).length) world.setLootPolicy?.(policyFound);
         switchedOff = {};
         policyFound = {};
         policySet = { moonstones: null, foragables: null };
+        // Each client drops its refusals itself when the resource stops there.
+        refusedWorldLoot = [];
         state = "stopped";
     }
 
@@ -287,6 +314,7 @@ function createLootService<P extends HmpLootPlayer>(dependencies: LootDependenci
         taken,
         spotTaken,
         sync,
+        syncWorldLoot,
         stop,
     });
 }

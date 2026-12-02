@@ -5,11 +5,13 @@ const serverExports = new Map();
 const serverHandlers = new Map();
 const commands = new Map();
 const logger = { info() {}, warn() {}, error() {}, debug() {} };
-const player = { id: 1, nickname: "Smoke", sendChat() {} };
+const sent = [];
+const player = { id: 1, nickname: "Smoke", sendChat() {}, emit: (name, payload) => sent.push([name, payload]) };
 const placed = [];
 const views = [];
-const suppressed = [];
+const policies = [];
 const emitted = [];
+const clientHandlers = new Map();
 const database = {
     ready: async () => true, migrate: async () => ({}), update: async () => 1,
     query: async () => [{ lootable_key: "courtyard-chest", character_id: 0, account_id: null, taken_at: Date.now(), respawn_at: Date.now() + 60000 }],
@@ -34,14 +36,20 @@ global.Imports = { get: (name) => {
     throw new Error(`Unexpected import ${name}`);
 } };
 global.PlayerManager = { getAll: () => [player] };
-global.Events = { on: (name, handler) => serverHandlers.set(name, handler), emit: (name, payload) => emitted.push([name, payload]) };
+global.Events = {
+    on: (name, handler) => serverHandlers.set(name, handler),
+    onClient: (name, handler) => clientHandlers.set(name, handler),
+    emit: (name, payload) => emitted.push([name, payload]),
+};
 global.Lootables = {
     place: (kind, x, y, z, yaw, options) => { placed.push({ kind, options }); return placed.length; },
     setItems: () => true,
     setView: (id, p, view) => { views.push({ id, player: p.id, view }); return true; },
     remove: () => true,
 };
-global.World = { lootSuppressed: { chests: false, moonstones: false, foragables: false, pouches: false }, suppressLoot: (families) => { suppressed.push(families); return true; } };
+// An ArcaneMP 1.16 host: no World.suppressLoot, so the game's chests and pouches are refused on each client.
+const policy = { moonstones: "native", foragables: "native" };
+global.World = { get lootPolicy() { return { ...policy }; }, setLootPolicy: (change) => { policies.push(change); Object.assign(policy, change); return true; } };
 
 require(path.resolve(__dirname, "..", "dist", "server.js"));
 assert.deepStrictEqual([...serverExports.keys()], ["lootables", "status"]);
@@ -49,6 +57,7 @@ for (const name of ["lootableTaken", "lootSpotTaken", "playerConnect", "hmp:sess
     assert.ok(serverHandlers.has(name), `no handler for ${name}`);
 }
 assert.ok(commands.has("loot"));
+assert.ok(clientHandlers.has("hmp-loot:ready"), "the client asks which of the game's loot to refuse");
 
 (async () => {
     serverHandlers.get("resourceStart")("hmp-loot");
@@ -56,7 +65,12 @@ assert.ok(commands.has("loot"));
     const status = serverExports.get("status")();
     assert.strictEqual(status.state, "ready", status.lastError);
     assert.strictEqual(status.lootables, 2);
-    assert.deepStrictEqual(suppressed, [{ chests: true, moonstones: true, foragables: true, pouches: true }]);
+    assert.deepStrictEqual(policies, [{ moonstones: "suppressed", foragables: "suppressed" }]);
+    assert.deepStrictEqual(status.suppressedGameLoot, { chests: true, moonstones: true, foragables: true, pouches: true });
+    const refuse = JSON.stringify({ refuse: ["chest", "pouch"] });
+    assert.deepStrictEqual(sent, [["hmp-loot:world-loot", refuse]], "connected clients are told once startup is done");
+    clientHandlers.get("hmp-loot:ready")(player);
+    assert.deepStrictEqual(sent.at(-1), ["hmp-loot:world-loot", refuse], "a client that starts later asks and is told");
     assert.deepStrictEqual(placed.map((p) => [p.kind, p.options.mode, p.options.items.length]), [["chest", "shared", 0], ["foragable", "perPlayer", 1]]);
     assert.deepStrictEqual(views.at(-1), { id: 2, player: 1, view: null });
     views.length = 0;
@@ -71,6 +85,28 @@ assert.ok(commands.has("loot"));
     serverHandlers.get("lootSpotTaken")(player, "12_34:Horklump_7", [{ itemId: "Horklump", count: 1 }]);
     assert.deepStrictEqual(emitted.map(([name, take]) => [name, take.characterId, take.spotId, take.kind]), [["hmp:loot:spotTaken", 7, "12_34:Horklump_7", null]], "a host without LootSpots names no kind");
     serverHandlers.get("resourceStop")("hmp-loot");
-    assert.deepStrictEqual(suppressed.at(-1), { chests: false, moonstones: false, foragables: false, pouches: false });
+    assert.deepStrictEqual(policies.at(-1), { moonstones: "native", foragables: "native" }, "stop hands back the policy it found");
+
+    // The client: it refuses the kinds the server names, asks again when they change, and refuses nothing once stopped.
+    const handlers = new Map();
+    const asked = [];
+    let refreshes = 0;
+    global.Events = { on: (name, handler) => handlers.set(name, handler), emitServer: (name, payload) => asked.push([name, payload]) };
+    global.WorldLoot = { refresh: () => { refreshes++; } };
+    require(path.resolve(__dirname, "..", "dist", "client.js"));
+    assert.deepStrictEqual(asked, [["hmp-loot:ready", "{}"]]);
+    const request = (kind) => handlers.get("worldLootRequest")({ kind, actor: "A", class: "C", item: "", count: 0, position: { x: 0, y: 0, z: 0 } });
+    assert.strictEqual(request("chest"), true, "nothing is refused before the server says so");
+    handlers.get("hmp-loot:world-loot")(JSON.stringify({ refuse: ["chest", "pouch", "item"] }));
+    assert.strictEqual(refreshes, 1, "a change asks the game again about loaded loot");
+    assert.deepStrictEqual([request("chest"), request("pouch"), request("coins"), request("item"), request("moonstone")], [false, false, true, true, true]);
+    handlers.get("hmp-loot:world-loot")(JSON.stringify({ refuse: ["pouch", "chest"] }));
+    assert.strictEqual(refreshes, 1, "the same kinds ask nothing again");
+    handlers.get("resourceStop")("hmp-loot");
+    assert.strictEqual(refreshes, 2);
+    assert.strictEqual(request("chest"), true, "a stopped resource refuses nothing");
+    delete global.WorldLoot;
+    handlers.get("hmp-loot:world-loot")(JSON.stringify({ refuse: ["chest"] }));
+    assert.strictEqual(request("chest"), false, "a host without WorldLoot still answers the event");
     console.log("hmp-loot bundle contract passed");
 })().catch((error) => { console.error(error); process.exit(1); });

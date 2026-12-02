@@ -14,8 +14,8 @@ It can also hand the game's own Overland moonstone deposits and foragables to th
 each spot the game spawns becomes one copy for everyone instead of every player's own, emptied by a take
 until it restocks. HogwartsMP runs the spots; `hmp-loot` picks the policy and tunes their respawn and yield.
 
-The server build must carry the `Lootables` builtin and `World.suppressLoot`. Older builds log an error at
-startup and place nothing.
+The server build must carry the `Lootables` and `World` builtins. Older builds log an error at startup and
+place nothing.
 
 ## Configuration
 
@@ -55,10 +55,19 @@ Copy `examples/config/data/hmp-loot.json` to `<server-root>/data/hmp-loot.json`:
 }
 ```
 
-- `suppressGameLoot` switches the game's own chests, moonstones, foragables and coin pouches off
-  (`World.suppressLoot`) while the resource runs, and back on when it stops. Families left out, or `false`,
-  keep the game's loot. `pouches` needs HogwartsMP `1.9` or newer.
-  The Overland spawns go from areas that load after startup, so a client that joins sees none.
+- `suppressGameLoot` switches the game's own chests, moonstones, foragables and coin pouches off while the
+  resource runs, and back on when it stops. Families left out, or `false`, keep the game's loot. `pouches`
+  needs HogwartsMP `1.9` or newer. How each family goes off depends on the host:
+  - Moonstones and foragables: `World.setLootPolicy` `"suppressed"` (HogwartsMP `1.11` or newer), or
+    `World.suppressLoot` on an older host. The Overland spawns go from areas that load after startup, so a
+    client that joins sees none.
+  - Chests and coin pouches ("Search Pouch"), ArcaneMP `1.16` or newer: the host no longer switches them off
+    (`World.suppressLoot` was removed), so the `hmp-loot` client refuses them on `worldLootRequest`. They stay
+    in the world, but offer no prompt and the interact button does nothing on them. The server tells each
+    client which kinds to refuse when its `hmp-loot` client starts (`hmp-loot:ready`) and every connected
+    client once startup is done; the refusals end when the resource stops. Loose Knut stacks are not a
+    pouch and stay collectable.
+  - Chests and coin pouches, HogwartsMP `1.15` or older: `World.suppressLoot` hides them on every client.
 - `gameLoot` picks who spawns the game's own Overland moonstone deposits and foragables while the resource
   runs: `"native"` (each player's game, with their own copy of every spawn), `"suppressed"` (nobody) or
   `"server"` (one copy of each of the game's spots for everyone, streamed to players within 150 m). A family
