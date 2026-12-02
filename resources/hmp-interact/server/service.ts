@@ -66,6 +66,8 @@ function createInteractService<P extends HmpInteractPlayer>(dependencies: Intera
     const outlined = new Set<number>();
     /** Player id -> the moving interactions last reported within their prompt distance, id -> rounded cm. */
     const nearby = new Map<number, Map<string, number>>();
+    /** Players whose client was sent a snapshot since their last scan: a restarted client has no list, so it is sent again. */
+    const resendNearby = new Set<number>();
     let warnedEntities = false;
     let entityTimer: unknown;
     let revision = 0;
@@ -132,7 +134,8 @@ function createInteractService<P extends HmpInteractPlayer>(dependencies: Intera
     }
 
     function sync(player: P): boolean {
-        playerId(player);
+        const owner = playerId(player);
+        if (entityPrompts) resendNearby.add(owner);
         return emit(player, "hmp-interact:snapshot", snapshot(player));
     }
 
@@ -430,7 +433,8 @@ function createInteractService<P extends HmpInteractPlayer>(dependencies: Intera
                 if (Number.isFinite(measured) && measured <= (definition.promptDistance || definition.radius || 250)) current.set(definition.id, Math.round(measured));
             }
             const previous = nearby.get(owner) || new Map<string, number>();
-            const changed = current.size !== previous.size
+            const changed = resendNearby.delete(owner)
+                || current.size !== previous.size
                 || [...current].some(([id, measured]) => !previous.has(id) || Math.abs((previous.get(id) || 0) - measured) >= 50);
             if (!changed) continue;
             if (current.size) nearby.set(owner, current);
@@ -462,6 +466,7 @@ function createInteractService<P extends HmpInteractPlayer>(dependencies: Intera
         for (const [id, occupant] of seats) if (occupant === owner) seats.delete(id);
         outlined.delete(owner);
         nearby.delete(owner);
+        resendNearby.delete(owner);
         return true;
     }
 
@@ -479,6 +484,7 @@ function createInteractService<P extends HmpInteractPlayer>(dependencies: Intera
         seats.clear();
         outlined.clear();
         nearby.clear();
+        resendNearby.clear();
         return count;
     }
 

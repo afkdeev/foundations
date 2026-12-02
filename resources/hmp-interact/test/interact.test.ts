@@ -669,6 +669,14 @@ test("tells each player which moving interactions are near only when that change
     state.service.scanEntities();
     assert.deepStrictEqual(state.near(state.first).at(-1)?.near, [{ id: "trade.8", distance: 150 }]);
     assert.deepStrictEqual(state.near(state.second).at(-1)?.near, [{ id: "trade.7", distance: 150 }]);
+    const reported = state.near(state.first).length;
+    state.service.scanEntities();
+    assert.strictEqual(state.near(state.first).length, reported, "nothing moved, nothing sent");
+    // A client that restarts asks for its snapshot again and holds no list: the next scan sends it again.
+    state.service.sync(state.first);
+    state.service.scanEntities();
+    assert.strictEqual(state.near(state.first).length, reported + 1);
+    assert.deepStrictEqual(state.near(state.first).at(-1)?.near, [{ id: "trade.8", distance: 150 }]);
     const sent = state.first.messages.length;
     state.live.set("player:8", { position: { x: 170, y: 0, z: 0 } });
     state.service.scanEntities();
