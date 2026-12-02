@@ -281,6 +281,9 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 
 ### Fixed
 
+- `hmp-inventory` reads an open screen's inventory once per player at a time. Each change to an open
+  inventory read it again from the database, three queries each, so a burst of changes ran that many
+  reads side by side; changes that land while a read runs now fold into one more read after it.
 - `hmp-banking` bounds a credit by the amount it adds. The guard compared the account's balance with the
   safe integer limit minus that same balance, so it ignored the amount: an account holding more than half
   the limit could receive nothing, and one holding less could be credited past it. A compensated transfer
