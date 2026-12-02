@@ -180,6 +180,11 @@ assert.deepStrictEqual(heardLists.splice(0), [["Lumos"]]);
 clientHandlers.get("incantation")({ id: "Lumos" });
 assert.deepStrictEqual([clientEmits.at(-1).name, JSON.parse(clientEmits.at(-1).payload)], ["hmp-spells:incantation", { id: "Lumos" }]);
 assert.strictEqual(clientHandlers.get("hmp-spells:speech-cast")(JSON.stringify({ id: "Lumos" })), true);
+// A client under a casting lock casts nothing it is told to, even if a cast crossed the lock on its way.
+clientHandlers.get("hmp-spells:casting")(JSON.stringify({ casting: true, aim: false }));
+assert.strictEqual(clientHandlers.get("hmp-spells:speech-cast")(JSON.stringify({ id: "Lumos" })), false, "a locked client casts nothing it heard");
+clientHandlers.get("hmp-spells:casting")(JSON.stringify({ casting: false, aim: false }));
+assert.deepStrictEqual(holds.splice(0), ["casting false", "casting true"]);
 clientHandlers.get("resourceStop")("hmp-spells");
 assert.deepStrictEqual(heardLists.splice(0), [[]], "stopping hmp-spells stops listening");
 async function assignmentSaveContract() {
@@ -302,6 +307,17 @@ async function assignmentSaveContract() {
     incantation(player, JSON.stringify({ id: "Spell_Stupefy" }));
     await new Promise(setImmediate);
     assert.strictEqual(serverReplies.length, 1, "past maxPerSecond, and a raw lock id, map to nothing");
+    // A locked caster's incantation is still raised, but the server tells their client to cast nothing.
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    serverReplies.length = 0;
+    serverEmits.length = 0;
+    assert.strictEqual(casting.lock(player, { resource: "hmp-arena", id: "speech", aim: false }), true);
+    serverReplies.length = 0;
+    incantation(player, JSON.stringify({ id: "Stupefy" }));
+    await new Promise(setImmediate);
+    assert.deepStrictEqual(serverEmits.filter((event) => event.name === "hmp:spells:incantation").map((event) => event.payload.id), ["Stupefy"]);
+    assert.deepStrictEqual(serverReplies.map((reply) => reply.name), [], "a locked caster is not told to cast");
+    assert.strictEqual(casting.unlock(player, "hmp-arena", "speech"), true);
 
     serverHandlers.get("resourceStop")("hmp-spells");
     assert.deepStrictEqual(removedSpells, ["Firestorm"], "stopping hmp-spells removes the spells it defined");

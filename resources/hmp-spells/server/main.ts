@@ -259,7 +259,8 @@ Events.onClient("hmp-spells:incantation", (player: HmpSpellPlayer, raw: unknown)
             advisory: true, receivedAt: new Date(now).toISOString(),
         };
         Events.emit("hmp:spells:incantation", report);
-        if (config.speech.cast) player.emit("hmp-spells:speech-cast", JSON.stringify({ id }));
+        // A player under a casting lock is never told to cast; Spells.cast on their client need not honour the hold.
+        if (config.speech.cast && !spells.casting.isLocked(player)) player.emit("hmp-spells:speech-cast", JSON.stringify({ id }));
     }).catch((error) => logger.debug(`Ignored incantation from #${player.id}: ${messageOf(error)}`));
 });
 

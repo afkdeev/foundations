@@ -351,9 +351,9 @@ runs on the player's machine and sends no audio; a push-to-talk player is heard 
 What the client hears is only its claim. It sends the id to the server, which drops it past `maxPerSecond`, for
 a name its catalog doesn't know, or for a spell the caster's current policy doesn't unlock. An incantation that
 stands raises `hmp:spells:incantation` with `player`, `character`, `id`, `name`, `lockId`, `advisory: true`
-and `receivedAt`, and with `cast` the server tells the client to cast it: the client casts the active set's slot
-holding that spell, through the same checks as `cast(slot)` (revoked, cooling down). A spell on no slot of the
-active set is not cast. `"cast": false` leaves the casting to a resource listening for `hmp:spells:incantation`.
+and `receivedAt`, and with `cast` the server tells the client to cast it, unless a casting lock holds the
+caster: the client casts the active set's slot holding that spell, through the same checks as `cast(slot)`
+(revoked, cooling down, locked). A spell on no slot of the active set is not cast. `"cast": false` leaves the casting to a resource listening for `hmp:spells:incantation`.
 
 Speech needs ArcaneMP `1.16` or newer. An older client has no `Speech` and hears nothing, whatever the setting.
 

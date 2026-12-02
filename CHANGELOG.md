@@ -194,7 +194,7 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
   each client listens through `Speech.listen` for the incantations of the spells its policy unlocks, and
   sends what it hears to the server. The server drops one past `speech.maxPerSecond` (2) or for a spell the
   caster's policy doesn't unlock, raises `hmp:spells:incantation` for the rest and, with `speech.cast`,
-  has the client cast that spell from its active set. The client's new `castSpell(name)` casts a spell by
+  has the client cast that spell from its active set, unless a casting lock holds the caster. The client's new `castSpell(name)` casts a spell by
   name from the slot holding it. An older client hears nothing.
 - `hmp-worldstate` holds the house common-room entrances. `/worldstate commonroom <house> <game|open|closed>`
   holds the Gryffindor portrait, Hufflepuff barrel, Ravenclaw eagle door or Slytherin wall open or closed

@@ -49,7 +49,8 @@ const speech = createSpeechClient({
         ? Speech
         : null,
     events: Events,
-    castSpell: (spell: string) => client.castSpell(spell).accepted,
+    // The server sends no cast to a locked player; a cast that crosses a new lock on the way is refused here too.
+    castSpell: (spell: string) => !casting.state().casting && client.castSpell(spell).accepted,
     log: (message: string) => console.info(message),
 });
 
