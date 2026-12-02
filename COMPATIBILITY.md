@@ -8,6 +8,7 @@ target.
 | HMP Foundations | `0.12.0` pack and resources | Supported | All thirty resources must use the same version. |
 | HMP Gamemodes | `0.12.0` | Supported | Optional; each gamemode must match the core pack's version. |
 | HogwartsMP scripting host | `1.11` or newer | Supported | Provides the scripting capabilities listed below. |
+| ArcaneMP scripting host | `1.16` (`@hogwartsmp/types` `1.16.2`) | Supported | Every call Foundations makes is in the `1.16.2` contract. `1.16` removed `World.suppressLoot`; see [ArcaneMP 1.16](#arcanemp-116) for what changes and what an older host still gets. |
 | MafiaHub Framework | `16.2.0` or newer | Supported | Required for the `fw://` local resource scheme. On `16.1.x` and older every resource-served page, font, and icon fails to load. |
 | Hogwarts Legacy client data | Steam build ID `20773316` | Supported baseline | The native inventory catalog declares this game-data build. Other builds require revalidation. |
 | Hogwarts Legacy, Epic Games copy | Epic Games account ID | Experimental | `hmp-core` picks the account by the host's proven `player.accountId` (`host-account`, verified) where the host supplies it, and links the client-reported Epic Games account ID (`client-epic`) below `hardwareId`. Whether a client runs on an Epic Games copy is up to the HogwartsMP launcher, and its game data needs the same revalidation as any other build. |
@@ -61,9 +62,11 @@ preserve them:
   view; `Player.setHealthRecovery`; and the client opponent meter (HogwartsMP `1.9` or newer).
 - server `NPC.create`, NPC mutation/destruction, `NPCManager`, and `npcDied` events using the verified
   enemy identifiers documented by `hmp-npcs`.
-- server `Lootables` placement, contents, per-player views and the `lootableTaken` event, and
-  `World.suppressLoot`, used by `hmp-loot`; a build without them leaves
-  `hmp-loot` degraded with nothing placed.
+- server `Lootables` placement, contents, per-player views and the `lootableTaken` event, used by
+  `hmp-loot`; a build without them leaves `hmp-loot` degraded with nothing placed. To switch the game's
+  own loot off it uses `World.setLootPolicy` for moonstones and foragables (HogwartsMP `1.11` or newer),
+  and for chests and coin pouches `World.suppressLoot` up to HogwartsMP `1.15` or the client
+  `worldLootRequest` event and `WorldLoot.refresh` from ArcaneMP `1.16`.
 - server beast capture: `Beast.bagOf`, `Beast.giveCaptured`, `Beast.takeCaptured` and the
   `beastCaptured` / `beastReleased` events (HogwartsMP `1.9` or newer), used by `hmp-beasts`; a
   build without them leaves `hmp-beasts` degraded with no bags kept.
@@ -78,6 +81,25 @@ victim-side green-bolt cosmetic. It does not weaken server arbitration or the du
 Asynchronous resource lifecycle is not a requirement for Foundations `0.12.0`. The current pack still
 uses the existing synchronous lifecycle and will adopt the asynchronous contract after upstream
 support lands.
+
+## ArcaneMP 1.16
+
+Foundations is checked against the ArcaneMP `1.16.2` contract: no resource calls a builtin it does not
+declare. The debug builtins `1.16` renamed with a `_` prefix and left out of the contract (in `Blips`,
+`Races`, `Portrait`, `Spells` and `World`) were never used. Two resources change:
+
+- `hmp-loot`: `1.16` removed `World.suppressLoot` and `World.lootSuppressed`. Moonstones and foragables
+  go off through `World.setLootPolicy` as before. The game's chests and coin pouches can no longer be
+  taken out of the world: the `hmp-loot` client refuses them on `worldLootRequest`, so they stay visible
+  but offer no prompt. Loose Knut stacks stay collectable.
+- `hmp-admin`: silence mode mutes the configured ambience events with the server's
+  `Audio.setMutedEvents`, so `/silence off` plays them again at once, and the server scope of `/silence`
+  calls `Audio.stopAll()` (the new name of `stopAllSounds()`).
+
+Each new call is feature-detected, so a HogwartsMP `1.11` to `1.15` host keeps the earlier behaviour:
+`hmp-loot` hides chests and pouches with `World.suppressLoot` and its client refuses nothing, and
+`hmp-admin`'s silence mode stops every sound on each client in each room it enters, through
+`Audio.stopAllSounds()` on the server.
 
 ## Identity compatibility
 
