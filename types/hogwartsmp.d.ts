@@ -505,6 +505,47 @@ declare global {
         get(): { spawned: boolean; moving: boolean; departing: boolean; t: number; speed: number; target: number | null; seconds: number | null };
     }
 
+    /** Who spawns a family of the Overland's moonstone deposits and foragables: each client's game, nobody, or the server (`LootSpots`). */
+    type HogwartsMpLootPolicy = "native" | "suppressed" | "server";
+
+    /**
+     * Server `World`'s loot policy (HogwartsMP `1.11` or newer). ArcaneMP `1.16` removed `World.suppressLoot` and
+     * `World.lootSuppressed`; the game's chests, coin pouches and Knuts are refused on each client through
+     * `worldLootRequest` instead.
+     */
+    interface HogwartsMpServerWorldLoot {
+        readonly lootPolicy: { moonstones: HogwartsMpLootPolicy; foragables: HogwartsMpLootPolicy };
+        /** Families left out keep their setting; false for a non-object or any other value, and nothing changes then. */
+        setLootPolicy(policy: { moonstones?: HogwartsMpLootPolicy; foragables?: HogwartsMpLootPolicy }): boolean;
+    }
+
+    /** Server `Audio`'s muted Wwise events (ArcaneMP `1.16` or newer). */
+    interface HogwartsMpServerAudioMuting {
+        /** The Wwise events every client refuses to play, lowercased. */
+        readonly mutedEvents: string[];
+        /**
+         * Replaces the whole list on every client, players who join later included; what the events are playing fades out,
+         * and unmuting plays it again. At most 64 distinct names: throws a TypeError for a non-array or an entry that is not a
+         * non-empty string, and a RangeError for more than 64, leaving the list as it was. Returns the list as applied,
+         * lowercased and deduplicated.
+         */
+        setMutedEvents(events: string[]): string[];
+    }
+
+    /** Client: one of the game's own loot actors, as `worldLootRequest` asks about it (ArcaneMP `1.16` or newer). */
+    interface HogwartsMpWorldLootInfo {
+        /** A coin pouch ("Search Pouch") is `pouch`, a loose Knut stack `coins`, any other item pickup lying in the world `item`. */
+        kind: "chest" | "pouch" | "coins" | "foragable" | "moonstone" | "item";
+        /** The actor's name, stable while it stays loaded. */
+        actor: string;
+        class: string;
+        /** What a pickup grants ("Knuts" for coins); empty for chests and moonstones. */
+        item: string;
+        /** How many of `item` a pickup grants; 0 when unknown. */
+        count: number;
+        position: HogwartsMpVector3;
+    }
+
     /** Client `Blips.waypoint()`: the local player's map waypoint in world cm; `target` is the map icon's beacon name, null on open ground. */
     interface HogwartsMpWaypoint {
         readonly x: number;
@@ -569,6 +610,11 @@ declare global {
         on(eventName: "playerSpellCast", listener: (player: HogwartsMpPlayer, spell: string, cast: HogwartsMpSpellCastInfo) => unknown): void;
         /** Client: a lesson this resource started ended. */
         on(eventName: "spellLearningFinished", listener: (result: HogwartsMpSpellLearningResult) => unknown): void;
+        /**
+         * Client (ArcaneMP `1.16` or newer): may this client collect one of the game's own loot actors? A handler returning
+         * false refuses it: no prompt, and the interact button does nothing on it. The answer holds until `WorldLoot.refresh()`.
+         */
+        on(eventName: "worldLootRequest", listener: (loot: HogwartsMpWorldLootInfo) => boolean | void): void;
         on<TArgs extends unknown[]>(eventName: string, listener: (...args: TArgs) => unknown): void;
         onClient<TArgs extends unknown[]>(eventName: string, listener: (player: HogwartsMpPlayer, ...args: TArgs) => unknown): void;
         emit(eventName: string, ...args: unknown[]): unknown;
@@ -768,6 +814,11 @@ declare global {
         result(): string;
         lastImage(maxBytes?: number): string;
     };
+    /** Client: the game's own world loot (ArcaneMP `1.16` or newer); see `worldLootRequest`. */
+    const WorldLoot: {
+        /** Raises `worldLootRequest` again for every loaded loot actor on the next frame. */
+        refresh(): void;
+    };
     const Exports: {
         register<T>(name: string, value: T): void;
     };
@@ -953,12 +1004,6 @@ declare global {
         canHoldWand?(characterId: string): boolean;
     };
     const Creator: {
-        /** @deprecated Use the headless session API with a resource-owned UI. */
-        open(): void;
-        /** @deprecated Use `commit` or `cancel` and hide the resource-owned UI. */
-        close(): void;
-        /** @deprecated Use `isActive` and `getCapabilities`. */
-        isOpen(): boolean;
         getCapabilities(): HogwartsMpCreatorCapabilities;
         begin(options?: { preserveCurrent?: boolean }): boolean;
         commit(): boolean;
