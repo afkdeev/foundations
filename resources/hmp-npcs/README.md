@@ -9,6 +9,35 @@ resource's NPCs automatically when that resource stops.
 Copy `examples/config/data/hmp-npcs.json` to `<server-root>/data/hmp-npcs.json` to override the
 default limits. `maximumPerResource` may not exceed `maximumManagedNpcs`.
 
+```json
+{
+  "maximumManagedNpcs": 512,
+  "maximumPerResource": 256,
+  "moddedEnemies": [
+    "/GhoulMod/Enemies/BP_Ghoul.BP_Ghoul_C",
+    { "id": "/GhoulMod/Enemies/BP_Ghoul_Elder.BP_Ghoul_Elder_C", "label": "Elder ghoul" }
+  ]
+}
+```
+
+### Modded enemies
+
+`moddedEnemies` (default `[]`) lists enemies a mod adds, which `spawn` then takes besides the verified
+catalog. Each is the mod's Blueprint enemy class path, rooted at the mod's own folder (not `/Game`,
+`/Script` or `/Engine`) and naming the class of its asset, `/<Mod>/<Dir>/BP_X.BP_X_C`, either bare or
+as `{ "id", "label" }`; a bare one takes the asset name (`BP_X`) as its label. At most 128, each once. A
+malformed entry stops the resource at startup.
+
+They join the catalog after the verified enemies, marked `modded: true`, so `catalog.get`, `has` and
+`list` see them, and `spawn` takes the class path as its `enemyId`. A class path that is not listed is
+refused like any unknown id. `status().moddedEnemies` counts them; `catalogSize` stays the verified
+count. Every player needs the mod installed to see the enemy; that is the server's mod list, not
+`hmp-npcs`.
+
+`NPC.create` takes a mod's enemy class from ArcaneMP `1.16`. On an older host the list is left out with
+one warning at startup: the catalog is the verified one, `status().moddedEnemies` is 0, and `spawn`
+refuses the class paths as unknown ids without reaching the host.
+
 ## Server API
 
 ```ts

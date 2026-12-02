@@ -472,7 +472,10 @@ declare global {
 
     const NPC: {
         new(id: number): HogwartsMpNpc;
-        /** HogwartsMP 1.11 or newer; an older host throws a TypeError for it. */
+        /**
+         * HogwartsMP 1.11 or newer; an older host throws a TypeError for it. `enemyId` is a catalog id or a class path, a
+         * mod's own enemy class included from ArcaneMP 1.16.
+         */
         create(
             enemyId: string,
             options: { x: number; y: number; z: number; yaw?: number; disposition?: "hostile" | "friendly"; preferredOwnerId?: number },

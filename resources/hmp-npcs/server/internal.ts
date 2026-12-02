@@ -1,4 +1,5 @@
 import type {
+    HmpNpcCatalogEntry,
     HmpNpcDisposition,
     HmpNpcFollowOptions,
     HmpNpcIdle,
@@ -11,6 +12,8 @@ import type {
 export interface NpcsConfig {
     maximumManagedNpcs: number;
     maximumPerResource: number;
+    /** A mod's enemy classes `spawn` takes besides the verified catalog; each `id` is its Blueprint class path. */
+    moddedEnemies?: HmpNpcCatalogEntry[];
 }
 
 export interface NativeNpc {
@@ -65,6 +68,8 @@ export interface NativeNpcs {
 export interface NpcsServiceOptions {
     config: NpcsConfig;
     native: NativeNpcs;
+    /** Whether the host's `NPC.create` takes a mod's enemy class (ArcaneMP 1.16 or newer); off, `moddedEnemies` is ignored. */
+    moddedEnemies?: boolean;
     /** Raises the `hmp:npcs:*` events other resources listen for. */
     emit?(eventName: string, payload: unknown): void;
     now?: () => number;

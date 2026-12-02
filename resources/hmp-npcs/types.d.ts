@@ -7,12 +7,16 @@ export interface HmpNpcVector3 {
 }
 
 export interface HmpNpcCatalogEntry {
+    /** A verified enemy id, or a mod's Blueprint class path for a `modded` entry. */
     id: string;
     label: string;
+    /** True for a mod's enemy from the `moddedEnemies` configuration (ArcaneMP 1.16 or newer); absent for the verified catalog. */
+    modded?: true;
 }
 
 export interface HmpNpcSpawnInput {
     resource: string;
+    /** A catalog id: a verified enemy, or a configured mod's enemy by its class path. */
     enemyId: string;
     position: HmpNpcVector3;
     /** Heading in degrees it spawns facing, -360 to 360: 0 faces +X, 90 faces +Y. A host before HogwartsMP 1.11 ignores it. */
@@ -123,12 +127,16 @@ export interface HmpNpcStatus {
     state: "ready" | "stopped";
     managed: number;
     resources: Record<string, number>;
+    /** Verified enemy definitions. */
     catalogSize: number;
+    /** A mod's enemies `spawn` takes on this host: the configured `moddedEnemies`, or 0 on a host before ArcaneMP 1.16. */
+    moddedEnemies?: number;
     maximumManagedNpcs: number;
     maximumPerResource: number;
 }
 
 export interface HmpNpcs {
+    /** The verified enemies, then the configured `moddedEnemies` on a host that takes them (ArcaneMP 1.16 or newer). */
     catalog: {
         get(id: string): HmpNpcCatalogEntry | null;
         has(id: string): boolean;

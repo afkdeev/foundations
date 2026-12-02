@@ -61,7 +61,8 @@ preserve them:
   (`setPair`) and the `pvpDefeat` event; the hit policy with live-health `minHp` floors and the vitals
   view; `Player.setHealthRecovery`; and the client opponent meter (HogwartsMP `1.9` or newer).
 - server `NPC.create`, NPC mutation/destruction, `NPCManager`, and `npcDied` events using the verified
-  enemy identifiers documented by `hmp-npcs`.
+  enemy identifiers documented by `hmp-npcs`, and from ArcaneMP `1.16` the mod enemy class paths its
+  `moddedEnemies` lists; an older host leaves those out.
 - server `Lootables` placement, contents, per-player views and the `lootableTaken` event, used by
   `hmp-loot`; a build without them leaves `hmp-loot` degraded with nothing placed. To switch the game's
   own loot off it uses `World.setLootPolicy` for moonstones and foragables (HogwartsMP `1.11` or newer),

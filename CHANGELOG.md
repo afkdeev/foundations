@@ -212,6 +212,13 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
   caster's policy doesn't unlock, raises `hmp:spells:incantation` for the rest and, with `speech.cast`,
   has the client cast that spell from its active set. The client's new `castSpell(name)` casts a spell by
   name from the slot holding it. An older client hears nothing.
+- `hmp-npcs` spawns a mod's enemies. `"moddedEnemies"` in `data/hmp-npcs.json` (default `[]`, at most 128)
+  lists their Blueprint class paths, rooted at the mod's folder (`/<Mod>/<Dir>/BP_X.BP_X_C`), bare or as
+  `{ "id", "label" }`, and a malformed entry stops the resource at startup. On ArcaneMP `1.16` or newer,
+  whose `NPC.create` takes them, they join the catalog after the verified enemies, marked `modded: true`,
+  and `spawn` takes the class path as its `enemyId`; any class path not listed is refused as an unknown
+  id. `status()` gains `moddedEnemies`. An older host leaves the list out with one warning, so the catalog
+  and `spawn` stay as before.
 
 ### Changed
 

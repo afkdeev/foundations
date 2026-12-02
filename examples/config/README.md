@@ -28,7 +28,8 @@ game's own three in-game days. The spots need HogwartsMP `1.11` or newer for `Wo
 older host switches them off instead, with a warning.
 `hmp-beasts` includes the `/beasts` menu command and the release policy: released beasts come back into the
 world, not catchable again.
-`hmp-npcs` includes total and per-resource limits for NPCs managed through the Foundation service.
+`hmp-npcs` includes total and per-resource limits for NPCs managed through the Foundation service, and an
+empty `moddedEnemies` list (a mod's enemy classes `spawn` may take, ArcaneMP `1.16` or newer).
 `hmp-emotes` includes one for curated aliases, editor groups, the `allowAll` catalog policy, renderer selection,
 and the player activities offered (kite, fireworks and the rest; not `hmp-activities` lobbies).
 `hmp-audio` includes one for Wwise aliases, positional range, handle limits, closed-test commands, and the
