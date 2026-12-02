@@ -7,22 +7,6 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 
 ### Added
 
-- `hmp-worldstate` holds the house common-room entrances. `/worldstate commonroom <house> <game|open|closed>`
-  holds the Gryffindor portrait, Hufflepuff barrel, Ravenclaw eagle door or Slytherin wall open or closed
-  for every player, joiners included, through `World.setCommonRoomEntrance`; `closed` keeps out the house's
-  own members and professors too, and `game` hands it back to its own trigger. Holds are stored in the new
-  `commonrooms` system with the staff account behind each one, applied again at every start, and handed
-  back to the game when `hmp-worldstate` stops. The `commonRooms` export (`available`, `get`, `list`,
-  `set`) does the same for other resources. `"commonRooms": { "enabled": false }` turns it off. It needs
-  ArcaneMP `1.16` or newer; an older host leaves every entrance to the game and keeps stored holds.
-- `hmp-world` can take the game's own prompt off the Room of Requirement's stations. The new
-  `policy.sanctuaryStations` (`planter`, `potionStation`, `loom`, each `true` by default) goes to
-  `Sanctuary.setNativeStations`: a kind set to `false` offers no F prompt or menu in any room, for every
-  player and joiner, so a resource can run its own herbology, brewing or gear upgrades there. While all
-  three stay `true` nothing is sent; `policy.set` changes only the kinds it names, and stopping
-  `hmp-world` hands the stations back to the game. It needs ArcaneMP `1.16` or newer; an older host keeps
-  the game's prompts.
-
 - `hmp-admin` stops the game's ambience. `/silence` (or **Stop ambience** in the environment menu)
   stops every sound playing at that moment for the players in the admin's room, matched on map, region
   and virtual world, and `/silence server` for every connected player: the ambience and music loops
@@ -178,19 +162,19 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
   distance by 50 cm changes, and only while one is registered. A player's own entity never prompts them, an
   entity in another virtual world never counts, and one that is gone does nothing. It takes no `object`,
   `character` or `seat`. `"entityPrompts": false` in `data/hmp-interact.json` (or
-  `HMP_INTERACT_ENTITY_PROMPTS=false`) keeps them registered but inert. It needs ArcaneMP `1.16` for
-  `Hud.showPromptOn`; an older client shows no prompt for them, and fixed zones work as before.
+  `HMP_INTERACT_ENTITY_PROMPTS=false`) keeps them registered but inert. It needs ArcaneMP `1.16` or newer
+  for `Hud.showPromptOn`; an older client shows no prompt for them, and fixed zones work as before.
 - `hmp-interact` takes F from the game while one of its prompts is offered, so one press never both runs an
   interaction and sits the player on the game's own chair or opens its door. The client holds the key
   through `Game.setKeySwallowed` (the key the interact shortcut sits on now, after a rebind) only while a
   prompt shows, and gives it back as soon as none does, when it is disabled and when it stops; with no prompt
   the game's F works as before. `"swallowKey": false` in `data/hmp-interact.json` (or
-  `HMP_INTERACT_SWALLOW_KEY=false`) leaves F with the game. It needs ArcaneMP `1.16`; an older client
-  shares F with the game as before.
+  `HMP_INTERACT_SWALLOW_KEY=false`) leaves F with the game. It needs ArcaneMP `1.16` or newer; an older
+  client shares F with the game as before.
 - `hmp-interact` seats keep the sitter from casting, as the game's own seats do: the client anchors them
   with `seated: true`, which refuses their spells and Protego until they stand up. A seat's
-  `seated: false` lets them cast. It needs ArcaneMP `1.16`; a host that refuses the option seats them
-  without it, as before.
+  `seated: false` lets them cast. It needs ArcaneMP `1.16` or newer; a host that refuses the option seats
+  them without it, as before.
 - `hmp-spells` casting lock: `casting.lock(player, { resource, id, aim, reason })` keeps a player from
   casting, through the host's own `LocalPlayer.setCastingEnabled` and `setAimEnabled` holds on ArcaneMP
   `1.16` or newer. Locks are keyed by owner, so casting stays off while any stands and one resource's
@@ -212,6 +196,21 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
   caster's policy doesn't unlock, raises `hmp:spells:incantation` for the rest and, with `speech.cast`,
   has the client cast that spell from its active set. The client's new `castSpell(name)` casts a spell by
   name from the slot holding it. An older client hears nothing.
+- `hmp-worldstate` holds the house common-room entrances. `/worldstate commonroom <house> <game|open|closed>`
+  holds the Gryffindor portrait, Hufflepuff barrel, Ravenclaw eagle door or Slytherin wall open or closed
+  for every player, joiners included, through `World.setCommonRoomEntrance`; `closed` keeps out the house's
+  own members and professors too, and `game` hands it back to its own trigger. Holds are stored in the new
+  `commonrooms` system with the staff account behind each one, applied again at every start, and handed
+  back to the game when `hmp-worldstate` stops. The `commonRooms` export (`available`, `get`, `list`,
+  `set`) does the same for other resources. `"commonRooms": { "enabled": false }` turns it off. It needs
+  ArcaneMP `1.16` or newer; an older host leaves every entrance to the game and keeps stored holds.
+- `hmp-world` can take the game's own prompt off the Room of Requirement's stations. The new
+  `policy.sanctuaryStations` (`planter`, `potionStation`, `loom`, each `true` by default) goes to
+  `Sanctuary.setNativeStations`: a kind set to `false` offers no F prompt or menu in any room, for every
+  player and joiner, so a resource can run its own herbology, brewing or gear upgrades there. While all
+  three stay `true` nothing is sent; `policy.set` changes only the kinds it names, and stopping
+  `hmp-world` hands the stations back to the game. It needs ArcaneMP `1.16` or newer; an older host keeps
+  the game's prompts.
 - `hmp-npcs` spawns a mod's enemies. `"moddedEnemies"` in `data/hmp-npcs.json` (default `[]`, at most 128)
   lists their Blueprint class paths, rooted at the mod's folder (`/<Mod>/<Dir>/BP_X.BP_X_C`), bare or as
   `{ "id", "label" }`, and a malformed entry stops the resource at startup. On ArcaneMP `1.16` or newer,

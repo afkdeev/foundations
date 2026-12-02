@@ -87,50 +87,50 @@ support lands.
 
 Foundations is checked against the ArcaneMP `1.16.2` contract: no resource calls a builtin it does not
 declare. The debug builtins `1.16` renamed with a `_` prefix and left out of the contract (in `Blips`,
-`Races`, `Portrait`, `Spells` and `World`) were never used. These resources change:
+`Races`, `Portrait`, `Spells` and `World`) were never used.
+
+Every call new in `1.16` is feature-detected, so a HogwartsMP `1.11` to `1.15` host runs the same pack
+and keeps the behaviour it had. What each resource uses on `1.16`, and what an older host keeps:
 
 - `hmp-loot`: `1.16` removed `World.suppressLoot` and `World.lootSuppressed`. Moonstones and foragables
   go off through `World.setLootPolicy` as before. The game's chests and coin pouches can no longer be
   taken out of the world: the `hmp-loot` client refuses them on `worldLootRequest`, so they stay visible
-  but offer no prompt. Loose Knut stacks stay collectable unless `suppressGameLoot.coins` is set, which
-  only a `1.16` client can honour.
+  but offer no prompt. Loose Knut stacks stay collectable unless `suppressGameLoot.coins` is set. An older
+  host hides chests and pouches with `World.suppressLoot`, its client refuses nothing, and `coins`
+  changes nothing there.
 - `hmp-admin`: silence mode mutes the configured ambience events with the server's
   `Audio.setMutedEvents`, so `/silence off` plays them again at once, and the server scope of `/silence`
-  calls `Audio.stopAll()` (the new name of `stopAllSounds()`).
+  calls `Audio.stopAll()` (the new name of `stopAllSounds()`). On an older host silence mode stops every
+  sound on each client in each room it enters, through `Audio.stopAllSounds()` on the server.
 - `hmp-blips`: player blips are sized with `Blips.setPlayerBlipScale`, `1.16`'s name for the deprecated
   `setBlipScale`. Markers are sent unchanged, and `1.16` shows them on the game's Overland, castle and
-  Hogsmeade maps with their labels.
-
-Each new call is feature-detected, so a HogwartsMP `1.11` to `1.15` host keeps the earlier behaviour:
-`hmp-loot` hides chests and pouches with `World.suppressLoot` and its client refuses nothing, and
-`hmp-admin`'s silence mode stops every sound on each client in each room it enters, through
-`Audio.stopAllSounds()` on the server, and `hmp-blips` sizes player blips with `setBlipScale`.
-
-New features that need `1.16` switch off on an older host:
-
-- `hmp-interact` moving interactions draw their prompt over the followed body with the client's
-  `Hud.showPromptOn`. An older client shows no prompt for them; the server finds the entities through
-  `PlayerManager`, `NPCManager`, `BeastManager`, `WorldObjectManager` and `CharacterManager`, which
-  HogwartsMP `1.15` already has.
-- `hmp-interact` takes F from the game with `Game.setKeySwallowed` while one of its prompts shows, and
-  seats with `LocalPlayer.anchor`'s `seated: true`. An older client shares F with the game, so one press
-  near a game chair can still run both, and its seated players can cast.
-- `hmp-spells` holds casting and aim off for its casting lock with `LocalPlayer.setCastingEnabled` and
-  `setAimEnabled`, can check a defined spell's target from `cast.target` of `playerSpellCast`, and fizzles a
-  refused cast with `Spells.fizzle()`. On an older host the server keeps its casting locks and refuses casts
-  reported under one, but the client holds nothing and plays no fizzle, and no cast target is checked.
-- `hmp-spells` spoken incantations, off by default, listen through `Speech.listen` and the client
-  `incantation` event. A client without `Speech` hears no incantations.
-- `hmp-worldstate` `/worldstate commonroom` holds the house common-room entrances open or closed with
+  Hogsmeade maps with their labels. An older host sizes player blips with `setBlipScale`.
+- `hmp-interact`: moving interactions draw their prompt over the followed body with the client's
+  `Hud.showPromptOn`; the server finds the entities through `PlayerManager`, `NPCManager`,
+  `BeastManager`, `WorldObjectManager` and `CharacterManager`, which HogwartsMP `1.15` already has.
+  While one of its prompts shows, the client takes F from the game with `Game.setKeySwallowed`, and seats
+  anchor with `LocalPlayer.anchor`'s `seated: true`. An older client shows no prompt for moving
+  interactions and shares F with the game, so one press near a game chair can still run both, and its
+  seated players can cast.
+- `hmp-spells`: the casting lock holds casting and aim off with `LocalPlayer.setCastingEnabled` and
+  `setAimEnabled`, `castTargets` (off by default) checks a defined spell's target from `cast.target` of
+  `playerSpellCast`, a refused cast fizzles with `Spells.fizzle()`, and spoken incantations (off by
+  default) listen through `Speech.listen` and the client `incantation` event. On an older host the server
+  keeps its casting locks and refuses casts reported under one, but the client holds nothing and plays no
+  fizzle, no cast target is checked, and no incantation is heard.
+- `hmp-worldstate`: `/worldstate commonroom` holds the house common-room entrances open or closed with
   `World.setCommonRoomEntrance`, and stored holds are applied at every start. An older host leaves every
-  common-room entrance to the game and keeps any stored hold for a later host.
-- `hmp-world` `policy.sanctuaryStations` takes the game's own prompt off the Room of Requirement's
+  entrance to the game and keeps any stored hold for a later host.
+- `hmp-world`: `policy.sanctuaryStations` takes the game's own prompt off the Room of Requirement's
   potting tables, potion stations or looms with `Sanctuary.setNativeStations`. An older host leaves every
   station to the game.
-- `hmp-characters` wears saved cosmetics with `player.setCosmetic`. An older host wears none; the cosmetics
-  API resolves `false` and keeps what is saved.
-- `hmp-characters` `props` export holds keyed props with `player.equipProp`'s `key` and reads them with
-  `player.getProps`. An older host holds the keyless prop only.
+- `hmp-npcs`: `moddedEnemies` lists a mod's enemy classes, which `1.16`'s `NPC.create` takes as an
+  `enemyId`. An older host leaves the list out with one warning, and the catalog and `spawn` stay as
+  before.
+- `hmp-characters`: saved cosmetics are worn with `player.setCosmetic`, and the `props` export holds
+  keyed props with `player.equipProp`'s `key` and reads them with `player.getProps`. An older host wears
+  no cosmetics (the cosmetics API resolves `false` and keeps what is saved) and holds the keyless prop
+  only.
 
 ## Identity compatibility
 

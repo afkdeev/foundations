@@ -10,6 +10,8 @@ and `hmp-jobs` use built-in defaults and registration APIs; server-specific bank
 jobs, and interactions belong in a separate gameplay resource.
 `hmp-interact` includes only its opt-in `/interact outlines` closed-test command, which rings the
 interaction zones around the caller on their own screen; interactions themselves register from code.
+Prompts that follow a moving entity (`entityPrompts`) and taking F from the game while a prompt shows
+(`swallowKey`) are on; both need ArcaneMP `1.16` or newer.
 `hmp-shops` includes a data-declared shop list (an example potion vendor with a stationary character
 body and limited stock); shops needing handlers or predicates still register from a gameplay resource.
 `hmp-business` includes price bounds, the house-cut policy, the `/business` admin groups, and a
@@ -19,9 +21,11 @@ data-declared Pippin's business that comes alive once a gameplay resource regist
 holds no gates (`heldGates`) and leaves portcullises on each client's clock (`gateSchedule: "local"`).
 `hmp-world` includes the baseline weather, clock, date, season, mount-boundary, ambient-population,
 crowd density and exclusion, native-encounter, player-collision, fast-travel, travel-health, and
-jump/sprint policy applied to every client.
+jump/sprint policy applied to every client, and leaves the Room of Requirement's stations to the game
+(`sanctuaryStations`, ArcaneMP `1.16` or newer).
 `hmp-express` includes the game's own Hogwarts Express timetable with a two-minute stop at Hogsmeade station.
-`hmp-worldstate` includes the `/worldstate` admin groups and the repairable-object report limit.
+`hmp-worldstate` includes the `/worldstate` admin groups, the repairable-object report limit, and the
+common-room entrance holds (`commonRooms`, ArcaneMP `1.16` or newer).
 `hmp-loot` includes two example lootables in a Hogwarts courtyard, switches the game's own chests and coin
 pouches off, and runs its moonstones and foragables as shared server loot spots that restock after the
 game's own three in-game days. The spots need HogwartsMP `1.11` or newer for `World.setLootPolicy`; an
@@ -35,6 +39,8 @@ and the player activities offered (kite, fireworks and the rest; not `hmp-activi
 `hmp-audio` includes one for Wwise aliases, positional range, handle limits, closed-test commands, and the
 game's own dialogue, left to the host (`dialogue: {}`).
 `hmp-ui` includes `worldFonts`, which registers the Arcanum fonts for world text on every client.
+`hmp-characters` keeps cosmetics (`cosmetics`, any slot name) and keyed props (`keyedProps`) on; both need
+ArcaneMP `1.16` or newer.
 `hmp-blips` includes one for marker lifetimes, player visibility, native tint/scale, the game's own map icons
 (`nativeIcons`, nothing hidden), and private probes.
 `hmp-spells` includes a closed-testing starter kit, group rules, admin commands, cast-report limits, and
