@@ -3,6 +3,8 @@ import type {
     HmpInteractionCharacter,
     HmpInteractionCharacterProp,
     HmpInteractionDefinition,
+    HmpInteractionEntity,
+    HmpInteractionEntityKind,
     HmpInteractionOption,
     HmpInteractionProgress,
     HmpInteractionRequirements,
@@ -11,6 +13,9 @@ import type {
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
 const WAND_STYLE = /^[A-Za-z0-9_]{1,64}$/;
 const WAND_SOCKET = "WandSocket";
+const ENTITY_KINDS: ReadonlyArray<HmpInteractionEntityKind> = ["player", "npc", "beast", "worldObject", "character"];
+/** Centimetres over an entity's origin where the host's `Hud.showPromptOn` draws by default. */
+const ENTITY_PROMPT_HEIGHT = 110;
 
 function clean(value: unknown, maximum = 120): string {
     return Array.from(String(value ?? ""), (character) => {
@@ -138,12 +143,29 @@ function option<P>(raw: HmpInteractionOption<P>, seen: Set<string>): HmpInteract
     });
 }
 
+/** The entity a moving interaction follows; refuses a kind or id the host could never resolve. */
+function entity(raw: HmpInteractionEntity, interactionId: string): HmpInteractionEntity {
+    const entityId = Number(raw?.id);
+    if (!raw || typeof raw !== "object" || !ENTITY_KINDS.includes(raw.kind) || !Number.isSafeInteger(entityId) || entityId < 0) {
+        throw new TypeError(`interaction '${interactionId}' has an invalid entity`);
+    }
+    return Object.freeze({ kind: raw.kind, id: entityId });
+}
+
 function normalizeInteraction<P>(raw: HmpInteractionDefinition<P>): HmpInteractionDefinition<P> {
     if (!raw || typeof raw !== "object") throw new TypeError("interaction definition is required");
     const interactionId = id(raw.id, "interaction id");
     const resource = id(raw.resource, "interaction resource");
-    const position = raw.position;
-    if (!position || ![position.x, position.y, position.z].every((value) => Number.isFinite(Number(value)))) {
+    const follows = raw.entity === undefined || raw.entity === null ? undefined : entity(raw.entity, interactionId);
+    if (follows) {
+        if (raw.position !== undefined) throw new TypeError(`interaction '${interactionId}' takes a position or an entity, not both`);
+        // A prop, a character or a seat stays where it was placed, so none of them can ride on a moving entity.
+        for (const field of ["object", "character", "seat"] as const) {
+            if (raw[field]) throw new TypeError(`interaction '${interactionId}' cannot follow an entity with ${field === "object" ? "a world object" : `a ${field}`}`);
+        }
+    }
+    const position = follows ? undefined : raw.position;
+    if (!follows && (!position || ![position.x, position.y, position.z].every((value) => Number.isFinite(Number(value))))) {
         throw new TypeError(`interaction '${interactionId}' needs a finite position`);
     }
     const radius = finite(raw.radius, 250, 25, 10000);
@@ -192,7 +214,7 @@ function normalizeInteraction<P>(raw: HmpInteractionDefinition<P>): HmpInteracti
         if (options.length) throw new TypeError(`interaction '${interactionId}' cannot seat a menu of options`);
         // anchor places the player exactly, so a mistyped seat would carry them off rather than sit them down.
         for (const spot of [seat.position, seat.exit]) {
-            if (spot && Math.hypot(spot.x - Number(position.x), spot.y - Number(position.y), spot.z - Number(position.z)) > radius) {
+            if (spot && position && Math.hypot(spot.x - Number(position.x), spot.y - Number(position.y), spot.z - Number(position.z)) > radius) {
                 throw new TypeError(`interaction '${interactionId}' must seat within its radius`);
             }
         }
@@ -202,11 +224,12 @@ function normalizeInteraction<P>(raw: HmpInteractionDefinition<P>): HmpInteracti
         resource,
         label: clean(raw.label, 80) || interactionId,
         description: clean(raw.description, 180) || undefined,
-        position: Object.freeze({ x: Number(position.x), y: Number(position.y), z: Number(position.z) }),
+        position: position ? Object.freeze({ x: Number(position.x), y: Number(position.y), z: Number(position.z) }) : undefined,
+        entity: follows,
         radius,
         promptDistance: finite(raw.promptDistance, radius, 25, radius),
         // A character's prompt is a "press F here" cue at chest height; a bare zone keeps the taller default.
-        promptOffsetZ: finite(raw.promptOffsetZ, raw.character ? 40 : 100, -1000, 5000),
+        promptOffsetZ: finite(raw.promptOffsetZ, follows ? ENTITY_PROMPT_HEIGHT : raw.character ? 40 : 100, -1000, 5000),
         priority: Math.trunc(finite(raw.priority, 0, -100000, 100000)),
         virtualWorld: raw.virtualWorld === undefined ? undefined : Math.trunc(finite(raw.virtualWorld, 0, 0, 2147483647)),
         areaId: clean(raw.areaId, 128) || undefined,
@@ -227,7 +250,7 @@ function publicZone<P>(definition: HmpInteractionDefinition<P>) {
     return {
         id: definition.id,
         label: definition.label,
-        position: definition.position,
+        ...(definition.entity ? { entity: definition.entity } : { position: definition.position }),
         promptDistance: definition.promptDistance || definition.radius || 250,
         promptOffsetZ: definition.promptOffsetZ ?? 100,
         priority: definition.priority || 0,

@@ -105,6 +105,13 @@ Each new call is feature-detected, so a HogwartsMP `1.11` to `1.15` host keeps t
 `hmp-admin`'s silence mode stops every sound on each client in each room it enters, through
 `Audio.stopAllSounds()` on the server, and `hmp-blips` sizes player blips with `setBlipScale`.
 
+New features that need `1.16` switch off on an older host:
+
+- `hmp-interact` moving interactions draw their prompt over the followed body with the client's
+  `Hud.showPromptOn`. An older client shows no prompt for them; the server finds the entities through
+  `PlayerManager`, `NPCManager`, `BeastManager`, `WorldObjectManager` and `CharacterManager`, which
+  HogwartsMP `1.15` already has.
+
 ## Identity compatibility
 
 A host that supplies `player.accountId` gives `hmp-core` a proven identity with `verified` trust, and

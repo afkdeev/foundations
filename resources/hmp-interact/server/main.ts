@@ -1,6 +1,7 @@
 import configModule = require("./config");
 import serviceModule = require("./service");
-import type { HmpInteractPlayer } from "../types";
+import type { HmpInteractPlayer, HmpInteractionEntityKind } from "../types";
+import type { InteractEntities } from "./internal";
 
 const { loadConfig } = configModule;
 const { createInteractService } = serviceModule;
@@ -10,6 +11,26 @@ const inventory = Imports.get("hmp-inventory");
 const ui = Imports.get("hmp-ui");
 const logger = Hmp.logger.create("hmp-interact");
 const config = loadConfig(Hmp);
+
+interface LiveEntity { readonly id: number; readonly position: HogwartsMpVector3; readonly virtualWorld?: number }
+type EntityManager = { getAll(): ReadonlyArray<LiveEntity> } | undefined;
+
+/** The host's manager for each kind; any one missing leaves that kind unresolved. */
+function manager(kind: Exclude<HmpInteractionEntityKind, "player">): EntityManager {
+    if (kind === "npc") return typeof NPCManager === "undefined" ? undefined : NPCManager;
+    if (kind === "beast") return typeof BeastManager === "undefined" ? undefined : BeastManager;
+    if (kind === "worldObject") return typeof WorldObjectManager === "undefined" ? undefined : WorldObjectManager;
+    return typeof CharacterManager === "undefined" ? undefined : CharacterManager;
+}
+
+const entities: InteractEntities = {
+    resolve(kind, id) {
+        const found: LiveEntity | null | undefined = kind === "player"
+            ? (typeof PlayerManager.getById === "function" ? PlayerManager.getById(id) : PlayerManager.getAll().find((player) => player.id === id))
+            : manager(kind)?.getAll().find((entity) => entity.id === id);
+        return found ? { position: found.position, virtualWorld: found.virtualWorld } : null;
+    },
+};
 const interact = createInteractService<HmpInteractPlayer>({
     core,
     inventory,
@@ -18,6 +39,10 @@ const interact = createInteractService<HmpInteractPlayer>({
     events: Events,
     worldObjects: typeof WorldObject === "undefined" ? undefined : WorldObject,
     characters: typeof Character === "undefined" ? undefined : Character,
+    entities,
+    entityPrompts: config.entityPrompts,
+    entityScanMs: config.entityScanMs,
+    timers: { setInterval, clearInterval: (timer) => clearInterval(timer as ReturnType<typeof setInterval>) },
     logger,
 });
 

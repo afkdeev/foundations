@@ -258,10 +258,53 @@ Interact.register({
 Seats need HogwartsMP `1.10` or newer for `LocalPlayer.anchor`. On an older host the interaction still
 runs its handler, the player stays standing, and the seat is free again at once.
 
+## Moving interactions
+
+An interaction can follow a live entity instead of standing at a `position`: a peddler NPC walking its
+route, a beast, another player, a server prop or character. Give `entity` in place of `position`:
+
+```ts
+// `peddler` is a live NPC handle, such as one `NPC.create` returned, walking its route with `moveAlong`.
+Interact.register({
+    id: "market.peddler",
+    resource: "hmp-market",
+    label: "Trade",
+    entity: { kind: "npc", id: peddler.id },
+    radius: 250,
+    async handler({ player, distance }) {
+        // The player was within 250 cm of where the NPC stood on the server when F arrived.
+    },
+});
+```
+
+- `kind` is `player`, `npc`, `beast`, `worldObject` or `character`, and `id` the entity's network id,
+  the server handle's `id`. The server finds it through `PlayerManager`, `NPCManager`, `BeastManager`,
+  `WorldObjectManager` or `CharacterManager`.
+- The prompt rides over the body through the client's `Hud.showPromptOn`, `promptOffsetZ` above its
+  origin (110 cm, the host's own height, by default).
+- The client has no position for an NPC or a beast, so the server measures: every `entityScanMs` it
+  tells each player which moving interactions are within their `promptDistance`, sending only when that
+  list changes or a distance moves by 50 cm, and only while a moving interaction is registered.
+- F is checked like any other interaction: the server measures `radius` from where the entity is on the
+  server when the trigger arrives, and again after a menu or progress. An entity in another virtual world
+  than the player's, or one that is gone, does nothing. A player's own entity never prompts them.
+- The registration stays when its entity goes away; unregister it with the entity. It takes no `object`,
+  `character` or `seat`, which stay where they were placed, and `position` and `entity` are exclusive.
+
+| Key in `data/hmp-interact.json` | Environment | Default | Meaning |
+|---|---|---|---|
+| `entityPrompts` | `HMP_INTERACT_ENTITY_PROMPTS` | `true` | Off, moving interactions register but never prompt or run, with one warning. |
+| `entityScanMs` | `HMP_INTERACT_ENTITY_SCAN_MS` | `250` | How often the server measures players against moving interactions, 100-2000 ms. |
+
+Moving interactions need ArcaneMP `1.16` or newer for `Hud.showPromptOn`. An older client shows no prompt
+for them and cannot send their trigger; fixed zones work as before.
+
 ## Selection and concurrency
 
-- The client scans every 100 ms and displays at most one `Hud.showPrompt`.
-- Higher `priority` wins; equal priorities choose the nearest zone and then the stable ID.
+- The client scans every 100 ms and displays at most one prompt, `Hud.showPrompt` or `Hud.showPromptOn`.
+- Higher `priority` wins; equal priorities choose the nearest zone and then the stable ID. A moving
+  interaction counts at the server's last measured distance; one whose body this client does not draw is
+  skipped for the next.
 - `promptDistance` is clamped to `radius`, so the prompt is never shown outside the legal range.
 - `exclusive: true` permits only one player in the handler/progress flow at a time.
 - A player can have only one active interaction flow at a time.
@@ -274,7 +317,7 @@ The client sends only the displayed interaction ID. The server then:
 
 1. resolves that ID from its own registry;
 2. reads the server-owned player position and optional virtual world;
-3. validates the activation radius;
+3. validates the activation radius, from the server-owned entity position for a moving interaction;
 4. validates the active character, groups, items and custom predicate;
 5. offers only registered option IDs through `hmp-ui`;
 6. repeats distance and requirements after menus and cancellable progress;
@@ -316,6 +359,6 @@ Foundations no longer binds F directly: `hmp-interact` registers it through `Hmp
 Another Foundations mode can claim F at a higher priority while it is eligible; an equal-priority
 collision refuses both actions and is visible in `Hmp.input.status()`.
 
-True entity/raycast focus is intentionally not emulated. The current Framework exposes reliable
-positions and replicated world objects, but not a general script raycast contract. A future provider
-can extend selection without changing the server registration and validation API.
+Raycast focus is intentionally not emulated: selection is by distance, for fixed zones and for
+[moving interactions](#moving-interactions) alike. A future provider can extend selection without
+changing the server registration and validation API.

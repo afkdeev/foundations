@@ -428,6 +428,8 @@ declare global {
 
     interface HogwartsMpNpc {
         readonly id: number;
+        /** Where it stands now, in world cm. */
+        readonly position: HogwartsMpVector3;
         readonly enemyId: string;
         readonly disposition: "hostile" | "friendly" | undefined;
         readonly alive: boolean;
@@ -484,6 +486,21 @@ declare global {
         ): HogwartsMpNpc | undefined;
     };
     const NPCManager: { getAll(): HogwartsMpNpc[] };
+
+    /** Server: what every live replicated entity shares, as its manager's `getAll()` lists it. */
+    interface HogwartsMpEntity {
+        /** Network id, stable for the entity's lifetime. */
+        readonly id: number;
+        /** World position in cm. */
+        readonly position: HogwartsMpVector3;
+        readonly virtualWorld: number;
+    }
+    /** Server: every live replicated beast. */
+    const BeastManager: { getAll(): HogwartsMpEntity[] };
+    /** Server: every live world-object entity. */
+    const WorldObjectManager: { getAll(): HogwartsMpEntity[] };
+    /** Server: every live character entity. */
+    const CharacterManager: { getAll(): HogwartsMpEntity[] };
 
     /** Server `World.hogwartsExpress`: the train every client draws at one spot; positions are a t from 0 to 1 or a stop id. */
     interface HogwartsMpHogwartsExpress {
@@ -896,6 +913,12 @@ declare global {
     };
     const Hud: {
         showPrompt(key: string, label: string, x: number, y: number, z: number): void;
+        /**
+         * Shows the prompt over an entity's body and follows it every frame, replacing any prompt shown; it hides itself
+         * once the entity has no body here. `heightCm` is above the body's origin, 110 by default. False when this client
+         * has no body of that kind and id now. ArcaneMP `1.16` or newer.
+         */
+        showPromptOn?(entityKind: "player" | "npc" | "beast" | "worldObject" | "character", networkId: number, key: string, label: string, heightCm?: number): boolean;
         hidePrompt(): void;
     };
     interface HogwartsMpGearItem {

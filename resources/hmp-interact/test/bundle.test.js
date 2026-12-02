@@ -12,7 +12,7 @@ const lib = {
     logger: { create: () => logger },
     text: { clean: (value) => String(value).trim() },
     // As the example config ships it: the closed-test command on.
-    config: { load: (_path, options) => ({ ...options.defaults, enableCommands: true }), env: { boolean: (_value, fallback) => fallback } },
+    config: { load: (_path, options) => ({ ...options.defaults, enableCommands: true }), env: { boolean: (_value, fallback) => fallback, number: (value, fallback) => value === undefined ? fallback : Number(value) } },
     command: { createRouter: () => ({ register: (name, _spec, handler) => { commands.set(name, handler); return () => true; }, handle() {} }) },
 };
 global.Exports = { register: (name, value) => serverExports.set(name, value) };
@@ -24,6 +24,7 @@ global.Imports = { get: (name) => {
     throw new Error(`Unexpected import ${name}`);
 } };
 global.PlayerManager = { getAll: () => [] };
+global.NPCManager = { getAll: () => [{ id: 42, position: { x: 100, y: 0, z: 0 }, virtualWorld: 0 }] };
 const worldObjects = [];
 global.WorldObject = { create: (key, model, options) => { worldObjects.push({ key, model, options }); return {}; }, destroy: () => true };
 const held = [];
@@ -70,6 +71,17 @@ commands.get("interact")({ player: tester, args: ["outlines"], reply: (message) 
 const outlined = JSON.parse(tester.messages.at(-1).payload);
 assert.deepStrictEqual([outlined.outlines, outlined.interactions[0].radius], [true, 250]);
 assert.match(replies[0], /Outlining/);
+// A moving interaction: the server finds the NPC through NPCManager and measures from it when F arrives.
+let cartUses = 0;
+const removeCart = serverExports.get("register")({ id: "smoke.cart", resource: "smoke", label: "Cart", entity: { kind: "npc", id: 42 }, handler() { cartUses++; } });
+serverExports.get("sync")(tester);
+const cart = JSON.parse(tester.messages.at(-1).payload).interactions.find((zone) => zone.id === "smoke.cart");
+assert.deepStrictEqual([cart.entity, cart.position], [{ kind: "npc", id: 42 }, undefined]);
+serverExports.get("trigger")(tester, "smoke.cart").then((used) => {
+    assert.deepStrictEqual([used, cartUses], [true, 1]);
+    // The last moving interaction going away stops the scan timer, so this script can exit.
+    assert.strictEqual(removeCart(), true);
+});
 
 const clientExports = new Map();
 const clientHandlers = new Map();
@@ -87,7 +99,8 @@ global.Imports = { get: (name) => {
     if (name === "hmp-lib") return { input };
     throw new Error(`Unexpected client import ${name}`);
 } };
-global.Hud = { showPrompt() {}, hidePrompt: () => { hidden = true; } };
+const followed = [];
+global.Hud = { showPrompt() {}, showPromptOn: (...args) => { followed.push(args); return true; }, hidePrompt: () => { hidden = true; } };
 global.LocalPlayer = {
     getPosition: () => ({ x: 0, y: 0, z: 0 }),
     anchor: (at) => { anchors.push(["anchor", at]); return true; },
@@ -102,6 +115,7 @@ require(path.resolve(__dirname, "..", "dist", "client.js"));
 assert.deepStrictEqual([...clientExports.keys()], ["setEnabled", "status"]);
 assert.ok(clientHandlers.has("hmp-interact:snapshot"));
 assert.ok(clientHandlers.has("anchorReleased"));
+assert.ok(clientHandlers.has("hmp-interact:near"));
 assert.strictEqual(typeof keyHandler, "function");
 clientHandlers.get("hmp-interact:snapshot")({ revision: 1, outlines: true, interactions: [
     { id: "smoke", label: "Smoke", position: { x: 0, y: 0, z: 0 }, promptDistance: 100, promptOffsetZ: 50, priority: 0, radius: 250 },
@@ -120,6 +134,11 @@ assert.strictEqual(stands(), 1);
 delete global.LocalPlayer.anchor;
 clientHandlers.get("hmp-interact:seat")(JSON.stringify({ id: "smoke", position: { x: 0, y: 50, z: -90 } }));
 assert.strictEqual(stands(), 2, "a host without LocalPlayer.anchor hands the seat back");
+clientHandlers.get("hmp-interact:snapshot")({ revision: 2, interactions: [
+    { id: "cart", label: "Cart", entity: { kind: "npc", id: 42 }, promptDistance: 250, promptOffsetZ: 110, priority: 0 },
+] });
+clientHandlers.get("hmp-interact:near")({ revision: 2, near: [{ id: "cart", distance: 120 }] });
+assert.deepStrictEqual(followed.at(-1), ["npc", 42, "F", "Cart", 110]);
 clientHandlers.get("resourceStop")("hmp-interact");
 assert.strictEqual(hidden, true);
 console.log("hmp-interact bundle contract passed");

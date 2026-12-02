@@ -153,6 +153,17 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
   on by default and changes nothing on screen until a label asks for a family. Each client asks once its
   script runs and is answered once per connection. A host without `Fonts` (older than HogwartsMP `1.14`)
   registers nothing, and its labels draw in the game's font.
+- `hmp-interact` interactions can follow a moving entity. A registration's `entity` (`{ kind, id }`, the
+  kind one of `player`, `npc`, `beast`, `worldObject` or `character` and the id its network id) takes the
+  place of `position`: the prompt rides over the body through the client's `Hud.showPromptOn`, and the
+  server measures the radius from where the entity is on the server when F arrives, again after menus and
+  progress, so a client never names a position. The server tells each player which moving interactions are
+  within their prompt distance every `entityScanMs` (250 ms by default, 100-2000), only when that list or a
+  distance by 50 cm changes, and only while one is registered. A player's own entity never prompts them, an
+  entity in another virtual world never counts, and one that is gone does nothing. It takes no `object`,
+  `character` or `seat`. `"entityPrompts": false` in `data/hmp-interact.json` (or
+  `HMP_INTERACT_ENTITY_PROMPTS=false`) keeps them registered but inert. It needs ArcaneMP `1.16` for
+  `Hud.showPromptOn`; an older client shows no prompt for them, and fixed zones work as before.
 
 ### Changed
 
