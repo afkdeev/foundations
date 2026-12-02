@@ -560,6 +560,25 @@ declare global {
         setMutedEvents(events: string[]): string[];
     }
 
+    /** A house whose common-room entrance the server can hold. */
+    type HogwartsMpCommonRoomHouse = "Gryffindor" | "Hufflepuff" | "Ravenclaw" | "Slytherin";
+
+    /** A common-room entrance hold: "game" leaves it to its own trigger, which opens it for its own house. */
+    type HogwartsMpCommonRoomEntranceState = "game" | "open" | "closed";
+
+    /** Server `World`'s common-room entrances (ArcaneMP `1.16` or newer). */
+    interface HogwartsMpServerCommonRoomEntrances {
+        /** Each house's entrance as setCommonRoomEntrance holds it on every client; "game" by default. */
+        readonly commonRoomEntrances: Record<HogwartsMpCommonRoomHouse, HogwartsMpCommonRoomEntranceState>;
+        /**
+         * Holds a house's entrance open or closed on every client, with its own animation, sound and collision; a loaded
+         * entrance follows at once and one that streams in later comes in that way. While held, `player.commonRooms` does
+         * not open it; "closed" keeps out the house's own members and professors too. "game" hands it back to its trigger.
+         * False for an unknown house or state, or an unavailable server.
+         */
+        setCommonRoomEntrance(house: HogwartsMpCommonRoomHouse, state: HogwartsMpCommonRoomEntranceState): boolean;
+    }
+
     /** Client: one of the game's own loot actors, as `worldLootRequest` asks about it (ArcaneMP `1.16` or newer). */
     interface HogwartsMpWorldLootInfo {
         /** A coin pouch ("Search Pouch") is `pouch`, a loose Knut stack `coins`, any other item pickup lying in the world `item`. */

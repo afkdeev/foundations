@@ -120,6 +120,9 @@ New features that need `1.16` switch off on an older host:
   reported under one, but the client holds nothing and plays no fizzle, and no cast target is checked.
 - `hmp-spells` spoken incantations, off by default, listen through `Speech.listen` and the client
   `incantation` event. A client without `Speech` hears no incantations.
+- `hmp-worldstate` `/worldstate commonroom` holds the house common-room entrances open or closed with
+  `World.setCommonRoomEntrance`, and stored holds are applied at every start. An older host leaves every
+  common-room entrance to the game and keeps any stored hold for a later host.
 
 ## Identity compatibility
 

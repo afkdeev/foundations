@@ -7,6 +7,15 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 
 ### Added
 
+- `hmp-worldstate` holds the house common-room entrances. `/worldstate commonroom <house> <game|open|closed>`
+  holds the Gryffindor portrait, Hufflepuff barrel, Ravenclaw eagle door or Slytherin wall open or closed
+  for every player, joiners included, through `World.setCommonRoomEntrance`; `closed` keeps out the house's
+  own members and professors too, and `game` hands it back to its own trigger. Holds are stored in the new
+  `commonrooms` system with the staff account behind each one, applied again at every start, and handed
+  back to the game when `hmp-worldstate` stops. The `commonRooms` export (`available`, `get`, `list`,
+  `set`) does the same for other resources. `"commonRooms": { "enabled": false }` turns it off. It needs
+  ArcaneMP `1.16` or newer; an older host leaves every entrance to the game and keeps stored holds.
+
 - `hmp-admin` stops the game's ambience. `/silence` (or **Stop ambience** in the environment menu)
   stops every sound playing at that moment for the players in the admin's room, matched on map, region
   and virtual world, and `/silence server` for every connected player: the ambience and music loops
