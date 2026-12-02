@@ -10,22 +10,26 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 - `hmp-admin` stops the game's ambience. `/silence` (or **Stop ambience** in the environment menu)
   stops every sound playing at that moment for the players in the admin's room, matched on map, region
   and virtual world, and `/silence server` for every connected player: the ambience and music loops
-  stay off, while footsteps, voices and spells start again with the next one. The client uses
-  `Audio.stopAll()`, which stops every engine sound, so other resources' looping sounds stop too, in
-  silence mode at each room change. `/silence on` keeps the
-  ambience off until `/silence off`: each client stops the sounds once, then again in every room it
-  enters, never on a timer, and a player who joins or reconnects gets the mode once their session is
-  ready, as does every ready session when `hmp-admin` starts again. `/silence off` ends the mode without
-  a loading screen; the game does not start a stopped ambience again by itself, so it comes back at each
-  player's next load, or at once with `/silence restore [room|server]`, which reloads the map of each
-  Overland player in the admin's room (the default) or on the server where they stand, behind its
+  stay off, while footsteps, voices and spells start again with the next one. It uses `Audio.stopAll()`,
+  which stops every engine sound, so other resources' looping sounds stop too. `/silence on` keeps the
+  ambience off for every player until `/silence off`. On ArcaneMP `1.16` or newer the server mutes the
+  Wwise events in the new `"silenceEvents"` (sixteen ambience and crowd chatter loops from the game's own
+  soundbanks by default, at most 64) with `Audio.setMutedEvents`: every client refuses them, joiners and
+  every room included, other sounds play on, and `/silence off` plays them again at once with no loading
+  screen. Silence mode adds its events to the host's muted list and takes back only those, also when
+  `hmp-admin` stops. On an older host, or with an empty `"silenceEvents"`, each client stops the sounds
+  once, then again in every room it enters, never on a timer, and a player who joins or reconnects gets
+  the mode once their session is ready, as does every ready session when `hmp-admin` starts again;
+  `/silence off` then ends the mode without a loading screen, and the ambience comes back at each player's
+  next load. `/silence restore [room|server]` brings a stopped ambience back at once by reloading the map
+  of each Overland player in the admin's room (the default) or on the server where they stand, behind its
   loading screen, and is refused while silence mode is on. `"silenceAtStart": true` in
   `data/hmp-admin.json`, or `HMP_ADMIN_SILENCE_AT_START=true`, turns silence mode on from every start.
   `"silenceCommand"` (or `HMP_ADMIN_SILENCE_COMMAND`) renames the command, and an empty name turns it
   off, leaving the environment menu. Only staff with `admin.environment` can run it; the command
   refuses anyone else before doing anything. `actions.environment` gains `silence`, `silenced`,
   `silenceMode` and `restoreAmbience`, gated by `admin.environment` and audited, and `status()` reports
-  `silenceMode`.
+  `silenceMode` and `silenceMuting` (whether the mode mutes events on this host).
 
 - The `hmp-housewars` gamemode: houses fight each other for the House Cup. Players join a battle lobby as
   their character's house (`/housewars host [arena]`, `join`, `start`), and the houses fight

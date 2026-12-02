@@ -1,6 +1,39 @@
 import type { HmpLibServer } from "../../hmp-lib/types";
 import type { AdminConfig, Player } from "./internal";
 
+// The castle's ambience bed and the game's crowd chatter, by their Wwise event names from the game's own soundbanks.
+// Audio.setMutedEvents names the first as the one that carries the Great Hall's chatter at mealtimes.
+const SILENCE_EVENTS = [
+    "Amb_2D_Hogwarts_Lerp_Location_Loop_Start",
+    "Amb_3D_charms_class_walla_loop",
+    "Amb_3D_DADA_rowdy_walla_loop",
+    "Amb_3D_DADA_rowdy_walla_loop_states",
+    "large_hall_chatter_ambience",
+    "distant_whisper_coversations_rndm",
+    "distant_whisper_coversations_rndm_3D",
+    "distant_whisper_coversations_rndm_3D_Loud",
+    "distant_whisper_coversations_rndm_3D_2000",
+    "amb_wek_students_chatter_Play",
+    "Amb_3D_Hogwarts_Portraits_Loop",
+    "Amb_3D_restricted_whisper_painting",
+    "Amb_3D_Hogsmeade_Village_Crowd_Loop",
+    "Amb_3D_Hogsmeade_indoor_chatter_mixed",
+    "Amb_3D_Hogsmeade_indoor_chatter_male",
+    "Amb_3D_Hogsmeade_indoor_chatter_female",
+];
+// The host's Audio.setMutedEvents limit.
+const MAX_MUTED_EVENTS = 64;
+
+function silenceEvents(value: unknown): string[] {
+    if (!Array.isArray(value)) throw new TypeError("hmp-admin silenceEvents must be an array of Wwise event names");
+    const events = [...new Set(value.map((event, index) => {
+        if (typeof event !== "string" || !event.trim()) throw new TypeError(`hmp-admin silenceEvents[${index}] must be a non-empty Wwise event name`);
+        return event.trim().toLowerCase();
+    }))];
+    if (events.length > MAX_MUTED_EVENTS) throw new TypeError(`hmp-admin silenceEvents may name at most ${MAX_MUTED_EVENTS} events, the host's limit`);
+    return events;
+}
+
 function loadConfig(Hmp: HmpLibServer<Player>, options: { env?: NodeJS.ProcessEnv; cwd?: string } = {}): AdminConfig {
     const env = options.env || process.env;
     const defaults: AdminConfig = {
@@ -27,6 +60,7 @@ function loadConfig(Hmp: HmpLibServer<Player>, options: { env?: NodeJS.ProcessEn
         protectedGroups: [],
         silenceAtStart: false,
         silenceCommand: "silence",
+        silenceEvents: [...SILENCE_EVENTS],
     };
     const config = Hmp.config.load<AdminConfig>(env.HMP_ADMIN_CONFIG || "data/hmp-admin.json", { cwd: options.cwd || process.cwd(), defaults });
     config.command = String(env.HMP_ADMIN_COMMAND || config.command || "admin").trim().toLowerCase();
@@ -40,6 +74,7 @@ function loadConfig(Hmp: HmpLibServer<Player>, options: { env?: NodeJS.ProcessEn
     if (config.silenceCommand && config.silenceCommand === config.command) {
         throw new TypeError("hmp-admin silenceCommand must differ from command");
     }
+    config.silenceEvents = silenceEvents(config.silenceEvents ?? defaults.silenceEvents);
     config.bootstrapSecret = String(env.HMP_ADMIN_BOOTSTRAP_SECRET || "");
     if (config.bootstrapSecret && Buffer.byteLength(config.bootstrapSecret, "utf8") < 16) {
         throw new TypeError("HMP_ADMIN_BOOTSTRAP_SECRET must contain at least 16 bytes");

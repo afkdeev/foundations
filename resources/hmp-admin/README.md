@@ -89,20 +89,37 @@ as shown above, to appoint the highest grade.
   players in the admin's room (same map, region and virtual world, from `player.location()`), or with
   `/silence server` for every connected player. It stops every sound playing at that moment: the
   ambience and music loops the game started when the room loaded stay off, while footsteps, voices
-  and spells start again with the next one the player makes. The client stops them with
-  `Audio.stopAll()`, which stops every sound in the engine, not only the game's: the looping sounds of
-  other resources stop too and do not start again unless that resource plays them again. In silence
-  mode this happens in every room each player enters. `/silence on` keeps the ambience off:
-  every client stops the sounds once, then again in each room it enters (`playerRegionChanged`), never
-  on a timer, and players who join or reconnect get the mode when their session is ready, as do the
-  players already connected when `hmp-admin` starts again. `/silence off`
-  ends the mode without a loading screen. The game does not start a stopped ambience again by itself:
-  it comes back at each player's next load (fast travel, a dungeon, a reconnect). `/silence restore`
-  (**Bring the ambience back now** in the menu) brings it back at once by reloading the map of the
+  and spells start again with the next one the player makes. The room scope's clients stop them with
+  `Audio.stopAll()` and the server scope with the server's `Audio.stopAll()` (`stopAllSounds()` before
+  ArcaneMP `1.16`), which stop every sound in the engine, not only the game's: the looping sounds of
+  other resources stop too and do not start again unless that resource plays them again.
+  `/silence on` keeps the ambience off for every player until `/silence off`. How depends on the host:
+  - ArcaneMP `1.16` or newer: the server mutes the Wwise events in `"silenceEvents"` with
+    `Audio.setMutedEvents`. The host refuses every post of them on every client, players who join or
+    reconnect included, in every room, and what they are playing fades out; every other sound plays on.
+    `/silence off` unmutes them, and the ambience they were playing plays again at once, with no loading
+    screen. A post the game made while they were muted stays refused, so an area a player entered in the
+    meantime stays quiet until their next load, or a restore. The host's list is shared with other
+    resources: silence mode adds its events to what is muted and takes back only those, and `hmp-admin`
+    unmutes them when it stops. The host mutes at most 64 events in all; a mode that would pass that is
+    refused (`HMP_ADMIN_SILENCE_EVENTS`).
+  - An older host, or an empty `"silenceEvents"`: every client stops the sounds once with
+    `Audio.stopAll()`, then again in each room it enters (`playerRegionChanged`), never on a timer, and
+    players who join or reconnect get the mode when their session is ready, as do the players already
+    connected when `hmp-admin` starts again. `/silence off` ends the mode without a loading screen, but
+    the game does not start a stopped ambience again by itself: it comes back at each player's next load
+    (fast travel, a dungeon, a reconnect).
+
+  `"silenceEvents"` defaults to the castle's ambience bed (`Amb_2D_Hogwarts_Lerp_Location_Loop_Start`,
+  which also carries the Great Hall's mealtime chatter), the classroom, corridor and student chatter loops,
+  the talking portraits, and Hogsmeade's crowd and indoor chatter: sixteen event names from the game's own
+  soundbanks, listed in `examples/config/data/hmp-admin.json`. Any Wwise event name the game ships works;
+  names are matched without case, and at most 64 are allowed. `/silence restore`
+  (**Bring the ambience back now** in the menu) brings a stopped ambience back at once by reloading the map of the
   Overland players in the admin's room where they stand (`player.travelToMap` to the map they are in,
   behind its loading screen), or with `/silence restore server` of every player in Overland; players
   in other maps are not reloaded, and a room restore from another map is refused. A restore is refused
-  while silence mode is on, since the reload would stop the ambience again at once: turn the mode off
+  while silence mode is on, since the reloaded area would have no ambience either: turn the mode off
   first. The mode lasts until `/silence off` or a restart of
   the server or `hmp-admin`; with `"silenceAtStart": true` in `data/hmp-admin.json` (or
   `HMP_ADMIN_SILENCE_AT_START=true`) it is on again from every start, until an admin turns it off.

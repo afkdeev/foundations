@@ -515,6 +515,8 @@ function createAdminUi(options: { admin: AdminService; ui: Ui; banking: Banking;
                     admin.actions.environment.silenced(player),
                 ]);
             } catch (error) { notifyError(player, error); return; }
+            // ArcaneMP 1.16 mutes the ambience and plays it again when unmuted; an older host stops it on each client.
+            const muting = admin.status().silenceMuting;
 
             const clock = state
                 ? `${String(state.hour).padStart(2, "0")}:${String(state.minute).padStart(2, "0")}:${String(state.second).padStart(2, "0")}`
@@ -541,8 +543,8 @@ function createAdminUi(options: { admin: AdminService; ui: Ui; banking: Banking;
                     { id: "time-scale", title: "Set clock speed", description: "Control how quickly world time advances; 0 freezes it." },
                     { id: "silence", title: "Stop ambience", description: "Stop the game's ambience once, in your room or on the whole server." },
                     silenceMode
-                        ? { id: "silence-off", title: "Turn silence mode off", description: "No loading screen: the ambience comes back at each player's next load." }
-                        : { id: "silence-on", title: "Keep the ambience off", description: "Stop the game's ambience in every room each player enters, players who join or reconnect included, until it is turned off.", tone: "warning" },
+                        ? { id: "silence-off", title: "Turn silence mode off", description: muting ? "No loading screen: the ambience plays again at once." : "No loading screen: the ambience comes back at each player's next load." }
+                        : { id: "silence-on", title: "Keep the ambience off", description: muting ? "Mute the game's ambience for every player, in every room, players who join or reconnect included, until it is turned off." : "Stop the game's ambience in every room each player enters, players who join or reconnect included, until it is turned off.", tone: "warning" },
                     ...(silenceMode ? [] : [{ id: "ambience-restore", title: "Bring the ambience back now", description: "Reload the area of the Overland players in your room or on the whole server where they stand, behind a short loading screen." }]),
                     { id: "reset", title: "Reset to configured baseline", description: `${baseline.weather} at ${String(baseline.time.hour).padStart(2, "0")}:${String(baseline.time.minute).padStart(2, "0")} (${baseline.time.scale}x).`, tone: "warning" },
                 ],
@@ -627,12 +629,16 @@ function createAdminUi(options: { admin: AdminService; ui: Ui; banking: Banking;
             } else if (choice === "silence-on") {
                 const confirmation = await ui.alert(player, {
                     title: "Keep the ambience off?",
-                    content: "The game's ambience stops for every player, again in each room they enter, and for players who join or reconnect, until silence mode is turned off. Footsteps, voices and spells keep playing. Music that is already playing stops too.",
+                    content: muting
+                        ? "The game's ambience and crowd chatter are muted for every player, in every room, and for players who join or reconnect, until silence mode is turned off. Every other sound keeps playing."
+                        : "The game's ambience stops for every player, again in each room they enter, and for players who join or reconnect, until silence mode is turned off. Footsteps, voices and spells keep playing. Music that is already playing stops too.",
                     confirmLabel: "Keep it off", cancelLabel: "Cancel", cancel: true,
                 });
                 if (confirmation === "confirm") await run(player, () => admin.actions.environment.silenceMode(player, true), "Silence mode is on for the whole server.");
             } else if (choice === "silence-off") {
-                await run(player, () => admin.actions.environment.silenceMode(player, false), "Silence mode is off. The ambience comes back at each player's next load, or now with \"Bring the ambience back now\".");
+                await run(player, () => admin.actions.environment.silenceMode(player, false), muting
+                    ? "Silence mode is off and the ambience plays again. An area a player entered while it was muted stays quiet until their next load, or now with \"Bring the ambience back now\"."
+                    : "Silence mode is off. The ambience comes back at each player's next load, or now with \"Bring the ambience back now\".");
             } else if (choice === "ambience-restore") {
                 const result = await ui.input(player, {
                     title: "Bring the ambience back now",
