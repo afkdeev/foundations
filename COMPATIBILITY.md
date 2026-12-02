@@ -129,6 +129,8 @@ New features that need `1.16` switch off on an older host:
   station to the game.
 - `hmp-characters` wears saved cosmetics with `player.setCosmetic`. An older host wears none; the cosmetics
   API resolves `false` and keeps what is saved.
+- `hmp-characters` `props` export holds keyed props with `player.equipProp`'s `key` and reads them with
+  `player.getProps`. An older host holds the keyless prop only.
 
 ## Identity compatibility
 

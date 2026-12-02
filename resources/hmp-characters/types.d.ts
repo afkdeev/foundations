@@ -7,6 +7,9 @@ export interface HmpCharacterAppearancePlayer extends HmpCharacterUiPlayer {
     getTransmog?(): string;
     setTransmog?(transmog: string): void;
     setCosmetic?(slot: string, cosmetic: HogwartsMpCosmeticOptions | null): void;
+    equipProp?(path: string, options?: HogwartsMpPropOptions): void;
+    clearProp?(key?: string): void;
+    getProps?(): HogwartsMpHeldProp[];
 }
 
 export interface HmpCharacterUiOpenOptions {
@@ -60,7 +63,23 @@ export interface HmpCharactersAppearance<P extends HmpCharacterAppearancePlayer 
     clearCosmetics(player: P): Promise<boolean>;
 }
 
+export interface HmpCharactersProps<P extends HmpCharacterAppearancePlayer = HmpCharacterAppearancePlayer> {
+    /** Whether this player's host holds props under keys (ArcaneMP 1.16 or newer) and `keyedProps` is on. */
+    keyed(player: P): boolean;
+    /**
+     * Holds a mesh on the body. Without a key it replaces the keyless prop, as `player.equipProp` always
+     * has; under a key it replaces only what that key held. False for a keyed prop the host cannot hold,
+     * a seventh prop, or a host without props. Throws for input the host would refuse.
+     */
+    equip(player: P, path: string, options?: HogwartsMpPropOptions): boolean;
+    /** Takes off the prop held under that key, or the keyless prop; props under other keys stay. */
+    clear(player: P, key?: string): boolean;
+    /** Every prop the player's client reports, keyed or not; empty before ArcaneMP 1.16. */
+    list(player: P): HogwartsMpHeldProp[];
+}
+
 export interface HmpCharacters<P extends HmpCharacterAppearancePlayer = HmpCharacterAppearancePlayer> {
     ui: HmpCharactersUi<P>;
     appearance: HmpCharactersAppearance<P>;
+    props: HmpCharactersProps<P>;
 }

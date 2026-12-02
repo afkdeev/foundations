@@ -317,5 +317,5 @@ function createCosmetics(options: CosmeticFlowOptions) {
     return Object.freeze({ get, set, clear, apply, release, forget, supported });
 }
 
-export = { COSMETICS_KEY, createCosmetics, isSlotName, normalizeCosmetic };
+export = { COSMETICS_KEY, assetPath, createCosmetics, isSlotName, normalizeCosmetic, normalizeMaterials, normalizeOffset };
 // TypeScript source.

@@ -106,6 +106,39 @@ On a host before ArcaneMP `1.16`, or with `"cosmetics": false`, `setCosmetic` an
 resolve `false` and change nothing. Saved cosmetics stay in the database and are worn again once the
 host supports them.
 
+## Held props
+
+The `props` export holds meshes on a player's body for other resources. Without a key, `equip`
+replaces the keyless prop, as `player.equipProp` always has. On ArcaneMP `1.16` or newer a prop can
+take a key: equipping under a key replaces only what that key held, so two systems (a lantern and a
+fishing rod, say) never take each other's prop off. A body holds 6 props, the keyless one included,
+and two keys may share a socket. Each prop has its own socket, offset (with a per-axis scale) and up to
+4 materials:
+
+```js
+const Characters = Imports.get("hmp-characters");
+Characters.props.equip(player, "/Game/Props/SM_Lantern.SM_Lantern", {
+    key: "my-resource:lantern",
+    socket: "SKT_LeftHandSocket",
+    offset: { z: 4, scale: { x: 1, y: 1, z: 1.2 } },
+    materials: { 0: "/Game/Materials/MI_Brass.MI_Brass" },
+});
+Characters.props.list(player);  // every prop the client reports, keyed or not
+Characters.props.clear(player, "my-resource:lantern");
+Characters.props.keyed(player); // whether keys work for this player
+```
+
+Prefix keys with your resource's name so they never meet another resource's. The server checks every
+prop the way the host does before it reaches the player (an asset path, a key of at most 32 characters,
+a socket of 1-64 characters, at most 4 materials) and throws a `TypeError` or `RangeError` for the rest.
+`equip` returns `false` for a seventh prop instead of letting the client drop it. Props held through
+this API come off when the character unloads; clear them through the API, so the count stays right.
+
+With `"keyedProps": false`, or on a host before ArcaneMP `1.16`, only the keyless prop works: a keyed
+`equip` or `clear` returns `false` and changes nothing. An older host also takes no materials and only
+one scale, so those are left out there and a per-axis scale falls back to the mesh's own. `list` is
+empty before `1.16`.
+
 ## Switch policy
 
 Before switching away from an active character, the resource emits `hmp:character:may-switch` with:
@@ -161,7 +194,8 @@ Optional `data/hmp-characters.json`:
   "title": "Choose Your Wizard",
   "subtitle": "Every story begins with a name.",
   "cosmetics": true,
-  "cosmeticSlots": []
+  "cosmeticSlots": [],
+  "keyedProps": true
 }
 ```
 
@@ -172,8 +206,9 @@ enable flag. When the key is absent, these four vanilla items remain the default
 
 `cosmetics: false` turns cosmetics off: nothing saved is worn and the API changes nothing.
 `cosmeticSlots` lists the slot names other resources may fill, such as `["Hat", "Ears"]`; the default
-`[]` allows any valid slot name.
+`[]` allows any valid slot name. `keyedProps: false` leaves the `props` export with the keyless prop
+only.
 
 Environment overrides are available through `HMP_CHARACTERS_CONFIG`,
-`HMP_CHARACTERS_AUTO_OPEN`, `HMP_CHARACTERS_ALLOW_DELETE`, `HMP_CHARACTERS_COMMAND` and
-`HMP_CHARACTERS_COSMETICS`.
+`HMP_CHARACTERS_AUTO_OPEN`, `HMP_CHARACTERS_ALLOW_DELETE`, `HMP_CHARACTERS_COMMAND`,
+`HMP_CHARACTERS_COSMETICS` and `HMP_CHARACTERS_KEYED_PROPS`.

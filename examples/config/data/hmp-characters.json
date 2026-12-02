@@ -13,5 +13,6 @@
   "title": "Choose Your Wizard",
   "subtitle": "Every story begins with a name.",
   "cosmetics": true,
-  "cosmeticSlots": []
+  "cosmeticSlots": [],
+  "keyedProps": true
 }

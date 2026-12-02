@@ -36,7 +36,8 @@
     ],
     "exports": [
       "ui",
-      "appearance"
+      "appearance",
+      "props"
     ],
     "resourceDependencies": [
       { "name": "hmp-inventory", "version": "0.12.0" },

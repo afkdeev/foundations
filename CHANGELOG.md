@@ -229,6 +229,15 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
   `"cosmetics": false` in `data/hmp-characters.json` (or `HMP_CHARACTERS_COSMETICS=false`) turns them
   off, and `"cosmeticSlots"` limits the slot names other resources may fill. An older host, or cosmetics
   turned off, wears nothing, and the API resolves `false` and keeps what is saved.
+- `hmp-characters` `props` export: `equip(player, path, options)`, `clear(player, key)`, `list(player)` and
+  `keyed(player)` hold meshes on a player's body for other resources. Without a key a prop replaces the
+  keyless one, as `player.equipProp` always has. On ArcaneMP `1.16` or newer a prop can take a `key`, its
+  own socket, offset (with a per-axis scale) and up to 4 materials, so up to 6 props from different
+  systems are held together and none takes another's off. The server checks paths, keys, sockets,
+  offsets and materials the way the host does, and `equip` returns `false` for a seventh prop instead of
+  letting the client drop it. Props held through the API come off when the character unloads.
+  `"keyedProps": false` (or `HMP_CHARACTERS_KEYED_PROPS=false`) keeps the keyless prop only; an older host
+  gets the keyless prop without materials or a per-axis scale, and keyed calls return `false`.
 
 ### Changed
 

@@ -314,6 +314,28 @@ declare global {
         scale?: number | Partial<HogwartsMpVector3>;
     }
 
+    /** How `equipProp` holds a mesh. */
+    interface HogwartsMpPropOptions {
+        /** The prop's slot: equipping under a key replaces only what that key held. Default "", the keyless prop; at most 32 characters. */
+        key?: string;
+        /** Body-mesh socket to attach at. Default "WandSocket". */
+        socket?: string;
+        offset?: HogwartsMpPropOffset;
+        /** A material per slot, by slot index 0-63 (at most 4): `{ 0: "/Game/.../MI_X.MI_X" }`. */
+        materials?: Record<number, string>;
+    }
+
+    /** A held prop, as `getProp` and `getProps` read it. */
+    interface HogwartsMpHeldProp {
+        /** "" for the keyless prop. */
+        key: string;
+        path: string;
+        socket: string;
+        /** `scale` is one number while every axis agrees. */
+        offset: { pitch: number; yaw: number; roll: number; x: number; y: number; z: number; scale: number | HogwartsMpVector3 };
+        materials: Record<number, string>;
+    }
+
     /** A mesh `player.setCosmetic` attaches, held as `equipProp` holds a prop. */
     interface HogwartsMpCosmeticMesh {
         /** A StaticMesh or SkeletalMesh asset path. */
@@ -374,6 +396,12 @@ declare global {
         setTransmog?(transmog: string): void;
         /** Fills a cosmetic slot with a GearID's look or 1-4 meshes on top of what they wear, on every client; null empties it. ArcaneMP 1.16 or newer. */
         setCosmetic?(slot: string, cosmetic: HogwartsMpCosmeticOptions | null): void;
+        /** Attaches a mesh to a socket of this player's body, replacing the prop held under the same key; the key is ArcaneMP 1.16 or newer. */
+        equipProp?(path: string, options?: HogwartsMpPropOptions): void;
+        /** Takes the prop held under that key (omitted, the keyless prop) off this player's body; the key is ArcaneMP 1.16 or newer. */
+        clearProp?(key?: string): void;
+        /** Every prop this player holds, keyed or not, as their client last reported them. ArcaneMP 1.16 or newer. */
+        getProps?(): HogwartsMpHeldProp[];
         emit(eventName: string, payload?: unknown): void;
         teleport(x: number, y: number, z: number, options?: HogwartsMpTeleportOptions): number;
         /** Where this player's loads stand them, ahead of World.spawn: the connect load if set in playerConnect, then respawns without a position. null falls back to World.spawn. */

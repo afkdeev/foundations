@@ -56,6 +56,7 @@ function loadConfig(Hmp: HmpLibServer<Player>, options: { env?: NodeJS.ProcessEn
         subtitle: "Every story begins with a name.",
         cosmetics: true,
         cosmeticSlots: [],
+        keyedProps: true,
     };
     const config = Hmp.config.load<CharacterConfig>(env.HMP_CHARACTERS_CONFIG || "data/hmp-characters.json", { cwd, defaults });
     if (env.HMP_CHARACTERS_AUTO_OPEN) config.autoOpenOnJoin = Hmp.config.env.boolean(env.HMP_CHARACTERS_AUTO_OPEN);
@@ -66,6 +67,8 @@ function loadConfig(Hmp: HmpLibServer<Player>, options: { env?: NodeJS.ProcessEn
     if (env.HMP_CHARACTERS_COSMETICS) config.cosmetics = Hmp.config.env.boolean(env.HMP_CHARACTERS_COSMETICS);
     config.cosmetics = config.cosmetics !== false;
     config.cosmeticSlots = normalizeCosmeticSlots(config.cosmeticSlots);
+    if (env.HMP_CHARACTERS_KEYED_PROPS) config.keyedProps = Hmp.config.env.boolean(env.HMP_CHARACTERS_KEYED_PROPS);
+    config.keyedProps = config.keyedProps !== false;
     return config;
 }
 

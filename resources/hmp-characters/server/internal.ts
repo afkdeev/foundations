@@ -19,6 +19,7 @@ export interface CharacterConfig extends Record<string, unknown> {
     subtitle: string;
     cosmetics: boolean;
     cosmeticSlots: string[];
+    keyedProps: boolean;
 }
 
 export interface CharacterEvents {
@@ -37,6 +38,10 @@ export interface CosmeticFlowOptions {
     core: Core;
     logger?: Pick<HmpLogger, "warn">;
     config?: Partial<Pick<CharacterConfig, "cosmetics" | "cosmeticSlots">>;
+}
+
+export interface PropFlowOptions {
+    config?: Partial<Pick<CharacterConfig, "keyedProps">>;
 }
 
 export interface CharacterEventPayload {

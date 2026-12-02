@@ -2,6 +2,7 @@ import configModule = require("./config");
 import charactersModule = require("./characters");
 import startingGearModule = require("./starting-gear");
 import cosmeticsModule = require("./cosmetics");
+import propsModule = require("./props");
 import type { HmpCoreSession } from "../../hmp-core/types";
 import type { CharacterConfirmInput, CharacterEventPayload, Player } from "./internal";
 
@@ -9,6 +10,7 @@ const { loadConfig } = configModule;
 const { createCharacterFlow } = charactersModule;
 const { createStartingGearGrant } = startingGearModule;
 const { createCosmetics } = cosmeticsModule;
+const { createProps } = propsModule;
 
 const Hmp = Imports.get("hmp-lib");
 const core = Imports.get("hmp-core");
@@ -17,6 +19,7 @@ const logger = Hmp.logger.create("hmp-characters");
 const config = loadConfig(Hmp);
 const flow = createCharacterFlow({ core, events: Events, logger, config, isTransmogAllowed: (characterId) => Character.isAllowed(characterId) });
 const cosmetics = createCosmetics({ core, logger, config });
+const props = createProps({ config });
 const startingGear = createStartingGearGrant(config.startingGear, inventory.native);
 const actions = Hmp.rateLimit.create<number>({ limit: 8, windowMs: 2000 });
 
@@ -32,6 +35,7 @@ const appearance = Object.freeze({
     clearCosmetics: cosmetics.clear,
 });
 Exports.register("appearance", appearance);
+Exports.register("props", Object.freeze({ keyed: props.keyed, equip: props.equip, clear: props.clear, list: props.list }));
 
 function action(handler: (player: Player, payload: Record<string, unknown>) => unknown) {
     return (player: Player, payload: unknown) => {
@@ -51,7 +55,9 @@ Events.on("hmp:character:loading", async (payload: unknown) => {
 });
 Events.on("hmp:character:unloading", (payload: unknown) => {
     const player = (payload as CharacterEventPayload)?.session?.player;
-    if (player) cosmetics.release(player);
+    if (!player) return;
+    cosmetics.release(player);
+    props.release(player);
 });
 Events.on("hmp:character:created", (payload: unknown) => startingGear.created(payload as CharacterEventPayload));
 Events.on("hmp:character:loaded", async (payload: unknown) => {
@@ -71,6 +77,7 @@ Events.on("worldReady", (player: unknown) => flow.onWorldReady(player as Player)
 Events.on("playerDisconnect", (player: unknown) => {
     flow.disconnect(player as Player);
     cosmetics.forget(player as Player);
+    props.forget(player as Player);
 });
 
 Events.on("loadingFinished", (player: unknown) => flow.onLoadingFinished(player as Player));
