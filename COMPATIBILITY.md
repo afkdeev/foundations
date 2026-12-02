@@ -86,7 +86,7 @@ support lands.
 
 Foundations is checked against the ArcaneMP `1.16.2` contract: no resource calls a builtin it does not
 declare. The debug builtins `1.16` renamed with a `_` prefix and left out of the contract (in `Blips`,
-`Races`, `Portrait`, `Spells` and `World`) were never used. Two resources change:
+`Races`, `Portrait`, `Spells` and `World`) were never used. These resources change:
 
 - `hmp-loot`: `1.16` removed `World.suppressLoot` and `World.lootSuppressed`. Moonstones and foragables
   go off through `World.setLootPolicy` as before. The game's chests and coin pouches can no longer be
@@ -96,11 +96,14 @@ declare. The debug builtins `1.16` renamed with a `_` prefix and left out of the
 - `hmp-admin`: silence mode mutes the configured ambience events with the server's
   `Audio.setMutedEvents`, so `/silence off` plays them again at once, and the server scope of `/silence`
   calls `Audio.stopAll()` (the new name of `stopAllSounds()`).
+- `hmp-blips`: player blips are sized with `Blips.setPlayerBlipScale`, `1.16`'s name for the deprecated
+  `setBlipScale`. Markers are sent unchanged, and `1.16` shows them on the game's Overland, castle and
+  Hogsmeade maps with their labels.
 
 Each new call is feature-detected, so a HogwartsMP `1.11` to `1.15` host keeps the earlier behaviour:
 `hmp-loot` hides chests and pouches with `World.suppressLoot` and its client refuses nothing, and
 `hmp-admin`'s silence mode stops every sound on each client in each room it enters, through
-`Audio.stopAllSounds()` on the server.
+`Audio.stopAllSounds()` on the server, and `hmp-blips` sizes player blips with `setBlipScale`.
 
 ## Identity compatibility
 

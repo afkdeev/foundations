@@ -59,6 +59,12 @@ Markers support `icon`, `label`, `showOnHud`, and `showDistance`. An icon must n
 compass style; the Framework rejects types without a `UI_DT_CompassStyles` row because the game
 otherwise dereferences a missing style and crashes.
 
+From ArcaneMP `1.16` a marker also appears on the game's Overland, castle and Hogsmeade maps, with its
+`label`. Nothing changes in the call: give the marker a short label that reads well on the map, or leave
+it out. `showOnHud: false` leaves out the marker the game draws in the world on screen. A search
+circle has no label or icon, because the game's circle takes neither. An older host shows markers where it
+did before.
+
 ## TTL and replay
 
 TTL is measured in seconds. Omitting it uses `defaultTtl` (600 seconds by default), while zero requests
@@ -226,14 +232,15 @@ The bundled command only creates private markers at the caller's current locatio
 ```text
 /blips status
 /blips list
-/blips marker [ttl]
+/blips marker [ttl] [label]
 /blips circle [radiusMetres] [ttl]
 /blips pulse
 /blips remove
 /blips waypoint
 ```
 
-`/blips waypoint` replies with the caller's map waypoint as the server has it.
+`/blips marker` labels the marker with the words after `ttl` (`Foundations test` without them), to check
+how a label reads on the map. `/blips waypoint` replies with the caller's map waypoint as the server has it.
 
 Style dumps, memory probes, global recoloring, and other `blips-dev` commands are deliberately absent.
 

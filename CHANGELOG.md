@@ -162,6 +162,10 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
   (ArcaneMP `1.16` or newer). `World.suppressLoot` never covered them, so on HogwartsMP `1.15` or older the
   setting logs a warning and changes nothing. `HmpLootFamilies`, and so `status().suppressedGameLoot`, gain
   `coins`.
+- `hmp-blips` sizes player blips with `Blips.setPlayerBlipScale` on ArcaneMP `1.16`, which deprecated
+  `setBlipScale`; an older host keeps `setBlipScale`. Markers and their `icon` and `label` are sent as before:
+  from `1.16` the game's Overland, castle and Hogsmeade maps show them with their labels. `/blips marker [ttl]
+  [label]` takes a label to check how it reads on the map.
 - On hosts that supply `accountId`, every player's `hmp-core` session is `verified`, so every player
   passes `hmp-admin`'s `requireVerifiedIdentity` gate and the role groups in `roleRules` take effect for
   them. A staff group set on an account made before then reaches its player again once the account is

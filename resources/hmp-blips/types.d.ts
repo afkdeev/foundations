@@ -44,7 +44,9 @@ export interface HmpBlipMarkerDefinition<P = HmpBlipPlayer> extends HmpBlipOwner
     position: HmpBlipPosition;
     /** Search-circle radius in metres. */
     radius?: number;
+    /** A native compass style for a marker; a circle has none. */
     icon?: string;
+    /** A marker's name, at most 120 characters; from ArcaneMP 1.16 the game's maps show it too. A circle has none. */
     label?: string;
     showOnHud?: boolean;
     showDistance?: boolean;
