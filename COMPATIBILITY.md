@@ -123,6 +123,9 @@ New features that need `1.16` switch off on an older host:
 - `hmp-worldstate` `/worldstate commonroom` holds the house common-room entrances open or closed with
   `World.setCommonRoomEntrance`, and stored holds are applied at every start. An older host leaves every
   common-room entrance to the game and keeps any stored hold for a later host.
+- `hmp-world` `policy.sanctuaryStations` takes the game's own prompt off the Room of Requirement's
+  potting tables, potion stations or looms with `Sanctuary.setNativeStations`. An older host leaves every
+  station to the game.
 
 ## Identity compatibility
 

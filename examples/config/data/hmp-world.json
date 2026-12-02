@@ -29,6 +29,11 @@
         "names": [],
         "types": []
       }
+    },
+    "sanctuaryStations": {
+      "planter": true,
+      "potionStation": true,
+      "loom": true
     }
   }
 }

@@ -579,6 +579,19 @@ declare global {
         setCommonRoomEntrance(house: HogwartsMpCommonRoomHouse, state: HogwartsMpCommonRoomEntranceState): boolean;
     }
 
+    /** A kind of Room of Requirement station: the potting table, the potion station or the enchanting loom. */
+    type HogwartsMpSanctuaryStationType = "planter" | "potionStation" | "loom";
+
+    /** Server `Sanctuary`'s native stations (ArcaneMP `1.16` or newer). */
+    interface HogwartsMpServerSanctuaryStations {
+        /**
+         * Whether the room's stations offer the game's own F prompt and menu; on by default. Off, no player gets them in
+         * any room, and the client's `objectInteracted` does not fire on them. Plots and benches from `Herbology.place`
+         * and `Brewing.place` keep theirs. `types` limits it to those kinds; every kind when left out.
+         */
+        setNativeStations(enabled: boolean, types?: HogwartsMpSanctuaryStationType[]): void;
+    }
+
     /** Client: one of the game's own loot actors, as `worldLootRequest` asks about it (ArcaneMP `1.16` or newer). */
     interface HogwartsMpWorldLootInfo {
         /** A coin pouch ("Search Pouch") is `pouch`, a loose Knut stack `coins`, any other item pickup lying in the world `item`. */

@@ -1,6 +1,8 @@
 import type { HmpLibServer } from "../../hmp-lib/types";
-import type { HmpWorldEncounters, HmpWorldPlayer, HmpWorldPopulationPolicy, HmpWorldPopulationType, HmpWorldSeason } from "../types";
-import { POPULATION_TYPES, SEASONS, type WorldConfig } from "./internal";
+import type {
+    HmpWorldEncounters, HmpWorldPlayer, HmpWorldPopulationPolicy, HmpWorldPopulationType, HmpWorldSanctuaryStations, HmpWorldSeason,
+} from "../types";
+import { POPULATION_TYPES, SANCTUARY_STATIONS, SEASONS, type WorldConfig } from "./internal";
 
 // The game's own crowd, which each client has until hmp-world is set otherwise.
 const DEFAULT_POPULATION: Readonly<HmpWorldPopulationPolicy> = Object.freeze({ density: 1, exclusions: Object.freeze({ names: [], types: [] }) });
@@ -65,6 +67,23 @@ function population(value: unknown, label: string, current: HmpWorldPopulationPo
     };
 }
 
+// The game's own stations, which every room has until hmp-world is set otherwise.
+const DEFAULT_SANCTUARY_STATIONS: Readonly<HmpWorldSanctuaryStations> = Object.freeze({ planter: true, potionStation: true, loom: true });
+
+// Merges onto `current`: kinds left out keep their setting.
+function sanctuaryStations(value: unknown, label: string, current: HmpWorldSanctuaryStations = DEFAULT_SANCTUARY_STATIONS): HmpWorldSanctuaryStations {
+    if (value !== undefined && (!value || typeof value !== "object" || Array.isArray(value))) throw new TypeError(`${label} must be an object`);
+    const raw = (value || {}) as Record<string, unknown>;
+    for (const key of Object.keys(raw)) {
+        if (!(SANCTUARY_STATIONS as readonly string[]).includes(key)) throw new TypeError(`${label} has unknown station '${key}'; use ${SANCTUARY_STATIONS.join(", ")}`);
+    }
+    const result = { ...current };
+    for (const kind of SANCTUARY_STATIONS) {
+        if (raw[kind] !== undefined) result[kind] = boolean(raw[kind], `${label}.${kind}`);
+    }
+    return result;
+}
+
 function weather(value: unknown): string {
     const result = String(value || "").trim();
     if (!result || result.length > 128) throw new TypeError("hmp-world environment.weather must be a non-empty string up to 128 characters");
@@ -116,6 +135,7 @@ function normalizeConfig(raw: unknown): WorldConfig {
             jump: boolean(policy.jump, "hmp-world policy.jump", true),
             sprint: boolean(policy.sprint, "hmp-world policy.sprint", true),
             population: population(policy.population, "hmp-world policy.population"),
+            sanctuaryStations: sanctuaryStations(policy.sanctuaryStations, "hmp-world policy.sanctuaryStations"),
         },
     };
 }
@@ -139,6 +159,7 @@ function loadConfig(Hmp: HmpLibServer<HmpWorldPlayer>, options: { env?: NodeJS.P
             jump: true,
             sprint: true,
             population: population(undefined, "hmp-world policy.population"),
+            sanctuaryStations: sanctuaryStations(undefined, "hmp-world policy.sanctuaryStations"),
         },
     };
     const loaded = Hmp.config.load<WorldConfig & Record<string, unknown>>(env.HMP_WORLD_CONFIG || "data/hmp-world.json", {
@@ -148,4 +169,4 @@ function loadConfig(Hmp: HmpLibServer<HmpWorldPlayer>, options: { env?: NodeJS.P
     return normalizeConfig(loaded);
 }
 
-export = { loadConfig, normalizeConfig, season, population };
+export = { loadConfig, normalizeConfig, season, population, sanctuaryStations };

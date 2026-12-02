@@ -2,9 +2,10 @@ import configModule = require("./config");
 import serviceModule = require("./service");
 import type { HmpLibServer } from "../../hmp-lib/types";
 import type { HmpWorldPlayer } from "../types";
-import type { NativeWorld } from "./internal";
+import type { NativeSanctuaryStations, NativeWorld } from "./internal";
 
 declare const World: NativeWorld;
+declare const Sanctuary: Partial<HogwartsMpServerSanctuaryStations> | undefined;
 
 const { loadConfig } = configModule;
 const { createWorldService } = serviceModule;
@@ -14,6 +15,7 @@ const config = loadConfig(Hmp);
 const world = createWorldService({
     config,
     native: World,
+    sanctuary: typeof Sanctuary !== "undefined" && typeof Sanctuary.setNativeStations === "function" ? Sanctuary as NativeSanctuaryStations : null,
     events: Events,
     players: () => PlayerManager.getAll() as HmpWorldPlayer[],
 });

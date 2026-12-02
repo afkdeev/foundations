@@ -4,6 +4,7 @@ import type {
     HmpWorldPlayer,
     HmpWorldPolicy,
     HmpWorldPopulationType,
+    HmpWorldSanctuaryStation,
     HmpWorldSeason,
 } from "../types";
 
@@ -33,6 +34,9 @@ export interface NativeWorld {
     setPlayerCollision?(on: boolean): boolean;
 }
 
+/** The host's `Sanctuary` station switch; null on a host older than ArcaneMP 1.16. */
+export type NativeSanctuaryStations = Pick<HogwartsMpServerSanctuaryStations, "setNativeStations">;
+
 export interface WorldEvents<P extends HmpWorldPlayer> {
     emitAllClients(eventName: string, payload?: unknown): void;
 }
@@ -40,10 +44,15 @@ export interface WorldEvents<P extends HmpWorldPlayer> {
 export interface WorldServiceOptions<P extends HmpWorldPlayer> {
     config: WorldConfig;
     native: NativeWorld;
+    /** `Sanctuary.setNativeStations`; null or left out on a host without it. */
+    sanctuary?: NativeSanctuaryStations | null;
     events: WorldEvents<P>;
     players(): P[];
     now?: () => number;
 }
+
+/** The Room of Requirement's station kinds, in the host's names. */
+export const SANCTUARY_STATIONS: readonly HmpWorldSanctuaryStation[] = Object.freeze(["planter", "potionStation", "loom"]);
 
 export const SEASONS: Readonly<Record<Exclude<HmpWorldSeason, number>, 0 | 1 | 2 | 3>> = Object.freeze({
     spring: 0,

@@ -15,6 +15,13 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
   back to the game when `hmp-worldstate` stops. The `commonRooms` export (`available`, `get`, `list`,
   `set`) does the same for other resources. `"commonRooms": { "enabled": false }` turns it off. It needs
   ArcaneMP `1.16` or newer; an older host leaves every entrance to the game and keeps stored holds.
+- `hmp-world` can take the game's own prompt off the Room of Requirement's stations. The new
+  `policy.sanctuaryStations` (`planter`, `potionStation`, `loom`, each `true` by default) goes to
+  `Sanctuary.setNativeStations`: a kind set to `false` offers no F prompt or menu in any room, for every
+  player and joiner, so a resource can run its own herbology, brewing or gear upgrades there. While all
+  three stay `true` nothing is sent; `policy.set` changes only the kinds it names, and stopping
+  `hmp-world` hands the stations back to the game. It needs ArcaneMP `1.16` or newer; an older host keeps
+  the game's prompts.
 
 - `hmp-admin` stops the game's ambience. `/silence` (or **Stop ambience** in the environment menu)
   stops every sound playing at that moment for the players in the admin's room, matched on map, region

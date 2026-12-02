@@ -48,8 +48,11 @@ global.World = {
     setEncounterPolicy: (policy) => { encounterPolicies.push(policy); return true; },
     setPlayerCollision: (on) => { collisionPolicies.push(on); return true; },
 };
+const stationCalls = [];
+global.Sanctuary = { setNativeStations: (enabled, types) => { stationCalls.push([enabled, types]); } };
 require(path.resolve(__dirname, "..", "dist", "server.js"));
 assert.deepStrictEqual([...serverExports.keys()], ["environment", "policy", "status"]);
+assert.deepStrictEqual(stationCalls, [], "the game's own stations by default");
 assert.deepStrictEqual(encounterPolicies, ["suppressed"]);
 assert.deepStrictEqual(collisionPolicies, [false]);
 assert.ok(serverHandlers.has("client:hmp-world:ready"));
@@ -73,9 +76,14 @@ assert.ok(!("fastTravel" in JSON.parse(playerEvents.at(-1).payload)));
 assert.deepStrictEqual(keepHealth, [], "a connection starts without keeping health over map loads");
 serverExports.get("policy").set({ keepHealthOnTravel: true });
 assert.deepStrictEqual(keepHealth, [true]);
+serverExports.get("policy").set({ sanctuaryStations: { loom: false } });
+assert.deepStrictEqual(stationCalls, [[false, ["loom"]]]);
+assert.ok(!("sanctuaryStations" in JSON.parse(playerEvents.at(-1).payload)), "the host applies the stations; clients are not sent them");
 serverHandlers.get("resourceStop")("hmp-world");
 assert.deepStrictEqual(fastTravel, [false, false, true]);
 assert.deepStrictEqual(keepHealth, [true, false]);
+assert.deepStrictEqual(stationCalls.at(-1), [true, ["loom"]], "stopping hands the looms back");
+delete global.Sanctuary;
 
 const clientExports = new Map();
 const clientHandlers = new Map();
