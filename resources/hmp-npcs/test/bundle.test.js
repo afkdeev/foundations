@@ -10,7 +10,7 @@ global.Exports = { register: (name, value) => exportsMap.set(name, value) };
 const GHOUL = "/GhoulMod/Enemies/BP_Ghoul.BP_Ghoul_C";
 global.Imports = { get: () => ({ logger: { create: () => ({ info() {}, warn() {}, error() {}, debug() {} }) }, config: { load: (_path, options) => ({ ...options.defaults, moddedEnemies: [GHOUL] }) } }) };
 // An ArcaneMP 1.16 host, whose NPC.create takes a mod's enemy class.
-global.Audio = { setMutedEvents: (events) => events };
+global.ExecutionEnvironment = { modVersion: "1.16.2" };
 global.Events = { on: (name, handler) => handlers.set(name, handler), emit: (name, payload) => emitted.push({ name, payload }) };
 const spawns = [];
 global.NPC = { create: (enemyId, at) => (spawns.push(at), {

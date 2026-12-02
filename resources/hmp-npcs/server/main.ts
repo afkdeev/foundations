@@ -5,15 +5,21 @@ import type { HmpNpcMoveEndReason } from "../types";
 import type { NativeNpcs } from "./internal";
 
 declare const NPC: NativeNpcs;
-declare const Audio: Partial<HogwartsMpServerAudioMuting> | undefined;
 
 const RESOURCE = "hmp-npcs";
 const Hmp = Imports.get<HmpLibServer>("hmp-lib");
 const logger = Hmp.logger.create(RESOURCE);
 const config = loadConfig(Hmp);
-// NPC.create took a mod's enemy class from ArcaneMP 1.16, which has no member of its own to test for; the server's
-// Audio.setMutedEvents arrived in the same release.
-const moddedEnemies = typeof Audio !== "undefined" && typeof Audio.setMutedEvents === "function";
+/** True when the host's release, as ExecutionEnvironment.modVersion names it, is at least major.minor. */
+function hostAtLeast(version: unknown, major: number, minor: number): boolean {
+    const match = /^(\d+)\.(\d+)/.exec(String(version ?? "").trim());
+    if (!match) return false;
+    return Number(match[1]) > major || (Number(match[1]) === major && Number(match[2]) >= minor);
+}
+
+// NPC.create takes a mod's enemy class from ArcaneMP 1.16. The contract has no member to test for that, so the
+// host's own release decides; an unknown or older release keeps the verified catalog only.
+const moddedEnemies = typeof ExecutionEnvironment !== "undefined" && hostAtLeast(ExecutionEnvironment.modVersion, 1, 16);
 const service = createNpcsService({ config, native: NPC, moddedEnemies, emit: (eventName, payload) => { Events.emit(eventName, payload); } });
 
 Exports.register("catalog", service.catalog);

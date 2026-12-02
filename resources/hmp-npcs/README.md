@@ -34,7 +34,9 @@ refused like any unknown id. `status().moddedEnemies` counts them; `catalogSize`
 count. Every player needs the mod installed to see the enemy; that is the server's mod list, not
 `hmp-npcs`.
 
-`NPC.create` takes a mod's enemy class from ArcaneMP `1.16`. On an older host the list is left out with
+`NPC.create` takes a mod's enemy class from ArcaneMP `1.16`, which `hmp-npcs` reads from the host's own release
+(`ExecutionEnvironment.modVersion`), since the contract has no member to test for it. On an older or unknown
+host the list is left out with
 one warning at startup: the catalog is the verified one, `status().moddedEnemies` is 0, and `spawn`
 refuses the class paths as unknown ids without reaching the host.
 
