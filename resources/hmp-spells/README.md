@@ -232,6 +232,7 @@ fails at once as `unsupported`, the player is told so, and nothing is granted.
 - `lessons.list/offer/cancel` run the configured lessons that grant a spell.
 - `loadouts.get/set/unmanage` manage the 0-3 bonus diamonds.
 - `loadouts.getAssignments/setAssignments/setSlot` inspect or change character-scoped slots.
+- `casting.lock/unlock/clear/list/isLocked/state/enabled` hold a player's casting off (see below).
 - `status()` reports catalog, rule, synchronization, and lifecycle state.
 
 The client resource exposes `loadout`, `setLoadoutSlot`, and explicit `cast` against Foundations state.
@@ -251,6 +252,43 @@ the game. Calls that default to the selected set (`loadout`, `cooldowns`, `setLo
 follow F1-F4 and the wheel on HogwartsMP `1.11` or newer; `1.10` reports the first set whichever is
 selected.
 
+## Casting lock
+
+The server can keep a player from casting at all. The client applies the server's word through the host's own
+holds, `LocalPlayer.setCastingEnabled` and `setAimEnabled`: the cast button and the spell buttons do nothing,
+wand drawn or stowed, and aim mode ends. Protego has a lock of its own; deny it with a rule if it must go too.
+
+```ts
+Spells.casting.lock(player, { resource: "hmp-arena", id: "countdown", reason: "round starts soon" });
+Spells.casting.unlock(player, "hmp-arena", "countdown");
+```
+
+Every lock has an owner key, its `resource` and `id` (default `"default"`), and casting stays off while any lock
+stands, so one resource letting go never lifts another's. `aim: false` leaves aim mode open for that lock.
+`lock` and `unlock` return whether they changed anything, `list(player)` names the standing locks, and a
+resource's locks go when it stops (`clear(resource)` drops them earlier). A client that reloads `hmp-spells`
+gets its standing lock back; the host drops the holds of a disconnected player and of a stopped `hmp-spells`.
+
+`hmp-spells` can lock on its own too, under the resource `hmp-spells`. Both are off by default:
+
+```json
+"castingLock": {
+  "enabled": true,
+  "aim": true,
+  "whileDowned": false,
+  "whileHeldBy": []
+}
+```
+
+`whileDowned` locks while the player's game reports the near-death kneel (`playerDowned`) and unlocks when they
+are back up. `whileHeldBy` names `player.hold` owners whose hold also locks casting, such as `"hmp-admin"` for
+an admin freeze; the host reports a hold ending but not one starting, so holds are read twice a second while
+an owner is listed. `aim` decides whether these built-in locks hold aim off too. `"enabled": false` turns the
+whole lock off: `lock` returns false and nothing is held.
+
+A cast reported while the caster is locked is refused (see below). The holds need ArcaneMP `1.16` or newer.
+An older client has neither and casts as before; the server still keeps the locks and refuses those casts.
+
 ## Advisory spell-cast event
 
 Native local casts are forwarded to the server and re-emitted as `hmp:spells:cast`. The payload includes
@@ -269,6 +307,25 @@ by a recast or anything else, is re-emitted as `hmp:spells:stopped` with the fie
 `cast`. The host has no server event for it, so the client relays every stop, a defined spell's by its
 id. It needs HogwartsMP `1.11` or newer, whose client raises `spellStopped`; an older host reports no
 stops.
+
+On ArcaneMP `1.16` or newer `cast` also carries `target`: what the game aimed at, `{ kind, id, point }`, or
+null. The server checks it against what it holds before reporting the cast, under `castTargets` (on by default):
+
+```json
+"castTargets": { "enabled": true, "maxDistance": 8000, "rangeSlack": 500 }
+```
+
+A cast is refused when its target entity no longer exists, is in another virtual world or (for a player) on
+another map, is a player hidden from the caster (`setVisible`, `setVisibleFor`), or stands farther from the
+caster than `maxDistance` cm or, for a defined spell with a `range` stat, that range plus `rangeSlack`. A
+kind of target this host can't list goes unchecked. An older host reports no target and nothing is checked.
+
+A refused cast, for a target or because the caster is under a casting lock, raises no `hmp:spells:cast`.
+`hmp:spells:cast-refused` reports it instead, with `player`, `spell`, `name`, `reason` (`casting-locked`,
+`target-missing`, `target-world`, `target-hidden` or `target-range`) and `receivedAt`, and with
+`fizzleRefusedCasts` (on by default) the caster sees the game's own failed cast, `Spells.fizzle()`: the wand's
+fail sound, a spark at the tip and the failed-cast pose. The spell itself already went off on every screen;
+the refusal only keeps it from counting here. The fizzle needs ArcaneMP `1.16` or newer.
 
 These events are client-reported and therefore forgeable, from any source: the host's event is the
 caster's client's word too, checked only for a defined id and a wand tip within 5 m. They are rate-limited

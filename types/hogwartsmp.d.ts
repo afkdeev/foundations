@@ -357,6 +357,8 @@ declare global {
         stopMoving?(owner?: string): boolean;
         moving?(): HogwartsMpPlayerMoving | null;
         location?(): HogwartsMpPlayerLocation | null;
+        /** Whether `viewer` sees this player: their setVisibleFor override, else setVisible. True for the player themselves. */
+        isVisibleFor?(viewer: HogwartsMpPlayer): boolean;
         setHealthRecovery?(on: boolean): void;
         /** Sets this player's health on their own client, which reports it back as usual; the game clamps it to their maximum. */
         setHealth?(amount: number | "max"): void;
@@ -486,6 +488,15 @@ declare global {
         ): HogwartsMpNpc | undefined;
     };
     const NPCManager: { getAll(): HogwartsMpNpc[] };
+    /** Any server entity handle: a network id, a position and the virtual world it replicates in. */
+    interface HogwartsMpEntityHandle {
+        readonly id: number;
+        readonly position: HogwartsMpVector3;
+        readonly virtualWorld: number;
+    }
+    const BeastManager: { getAll(): HogwartsMpEntityHandle[] };
+    const CharacterManager: { getAll(): HogwartsMpEntityHandle[] };
+    const WorldObjectManager: { getAll(): HogwartsMpEntityHandle[] };
 
     /** Server: what every live replicated entity shares, as its manager's `getAll()` lists it. */
     interface HogwartsMpEntity {
@@ -963,6 +974,13 @@ declare global {
         isSprintEnabled(): boolean;
         /** As `setJumpEnabled`, for dodging: the roll, the combat dodge and the Swift dash. Absent before HogwartsMP 1.11. */
         setDodgeEnabled?(enabled: boolean): void;
+        /**
+         * As `setJumpEnabled`, for casting: the cast button and the spell buttons do nothing, wand drawn or stowed. Aim and
+         * Protego have locks of their own. ArcaneMP `1.16` or newer.
+         */
+        setCastingEnabled?(enabled: boolean): void;
+        /** As `setJumpEnabled`, for aim mode: the aim button does nothing and an aim already up ends. ArcaneMP `1.16` or newer. */
+        setAimEnabled?(enabled: boolean): void;
         getRotation(): { pitch: number; yaw: number; roll: number } | null;
         getControlRotation(): { pitch: number; yaw: number; roll: number } | null;
         /** Equippable gear slots from the game's GearSlotTypes table; empty until the GearManager is up. */
@@ -1117,10 +1135,20 @@ declare global {
         stats?: Partial<Record<"damage" | "objectDamage" | "cooldown" | "range" | "projectileSpeed" | "projectileGravity" | "duration" | "playerDuration" | "chargeTime" | "impulse", number>>;
         parts?: Partial<Record<"projectile" | "onHit" | "cast" | "muzzle", string>>;
     }
+    /** A cast's target, client-reported like aimYaw: the entity's kind and network id, or a point no entity owns. */
+    interface HogwartsMpSpellCastTarget {
+        readonly kind: "player" | "npc" | "worldObject" | "beast" | "character" | "point";
+        /** null for a point. */
+        readonly id: number | null;
+        /** The entity's position as the server holds it, or the reported point. */
+        readonly point: HogwartsMpVector3;
+    }
     /** Where a defined spell's cast was aimed: camera yaw in degrees, and the wand tip (the caster's position past 5 m). */
     interface HogwartsMpSpellCastInfo {
         readonly aimYaw: number;
         readonly wand: HogwartsMpVector3;
+        /** ArcaneMP `1.16` or newer: what the game aimed at; null for nothing, or one the host dropped (unknown, or past 80 m). */
+        readonly target?: HogwartsMpSpellCastTarget | null;
     }
     /** A defined spell as the server holds it; `lock` is `Spell_<id>`, `base` and parts in the game's spelling. */
     interface HogwartsMpSpellDefinitionInfo extends Required<Pick<HogwartsMpSpellDefinitionInput, "id" | "base" | "name" | "description" | "stats" | "parts">> {

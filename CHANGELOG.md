@@ -175,6 +175,21 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
   with `seated: true`, which refuses their spells and Protego until they stand up. A seat's
   `seated: false` lets them cast. It needs ArcaneMP `1.16`; a host that refuses the option seats them
   without it, as before.
+- `hmp-spells` casting lock: `casting.lock(player, { resource, id, aim, reason })` keeps a player from
+  casting, through the host's own `LocalPlayer.setCastingEnabled` and `setAimEnabled` holds on ArcaneMP
+  `1.16` or newer. Locks are keyed by owner, so casting stays off while any stands and one resource's
+  `unlock` never lifts another's; a resource's locks go when it stops, and a reloaded client gets its
+  standing lock back. `castingLock.whileDowned` locks during the near-death kneel and
+  `castingLock.whileHeldBy` during the named `player.hold` owners' holds, such as `"hmp-admin"`; both are
+  off by default, and `"castingLock": { "enabled": false }` turns the lock off. On an older client nothing
+  is held, and the server still refuses casts reported under a lock.
+- `hmp-spells` checks a defined spell's cast target on ArcaneMP `1.16` or newer (`castTargets`, on by
+  default): a cast aimed at an entity the server can't find, in another world or on another map, at a
+  player hidden from the caster, or farther than `maxDistance` (80 m) or the spell's own `range` plus
+  `rangeSlack` raises `hmp:spells:cast-refused` with its reason instead of `hmp:spells:cast`, and the
+  report of a cast that stands carries `cast.target`. A cast reported under a casting lock is refused
+  the same way. With `fizzleRefusedCasts` (on by default) the caster sees the game's own failed cast,
+  `Spells.fizzle()`, on ArcaneMP `1.16` or newer.
 
 ### Changed
 

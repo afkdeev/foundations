@@ -8,6 +8,18 @@
     }
   ],
   "maxCastReportsPerSecond": 12,
+  "fizzleRefusedCasts": true,
+  "castingLock": {
+    "enabled": true,
+    "aim": true,
+    "whileDowned": false,
+    "whileHeldBy": []
+  },
+  "castTargets": {
+    "enabled": true,
+    "maxDistance": 8000,
+    "rangeSlack": 500
+  },
   "definitions": [
     {
       "id": "Firestorm",

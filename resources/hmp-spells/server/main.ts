@@ -1,11 +1,14 @@
 import configModule = require("./config");
 import serviceModule = require("./service");
+import targetsModule = require("./targets");
 import type { HmpCore } from "../../hmp-core/types";
 import type { HmpLibServer } from "../../hmp-lib/types";
-import type { HmpSpellCastReport, HmpSpellLoadoutAssignments, HmpSpellPlayer } from "../types";
+import type { HmpSpellCastRefusal, HmpSpellCastRefusedReport, HmpSpellCastReport, HmpSpellLoadoutAssignments, HmpSpellPlayer } from "../types";
+import type { TargetEntity, TargetLookup, TargetPlayer } from "./internal";
 
 const { loadConfig } = configModule;
 const { createSpellService } = serviceModule;
+const { checkCastTarget } = targetsModule;
 const messageOf = (error: unknown): string => error instanceof Error ? error.message : String(error);
 const Hmp = Imports.get<HmpLibServer<HmpSpellPlayer>>("hmp-lib");
 const core = Imports.get<HmpCore<HmpSpellPlayer>>("hmp-core");
@@ -33,6 +36,7 @@ Exports.register("definitions", spells.definitions);
 Exports.register("grants", spells.grants);
 Exports.register("lessons", spells.lessons);
 Exports.register("loadouts", spells.loadouts);
+Exports.register("casting", spells.casting);
 Exports.register("status", spells.status);
 
 function playerFromCharacterPayload(payload: unknown): HmpSpellPlayer | null {
@@ -45,7 +49,10 @@ function safeSync(player: HmpSpellPlayer): void {
     spells.policy.sync(player).catch((error) => logger.warn(`Could not sync spell policy for #${player.id}: ${messageOf(error)}`));
 }
 
-Events.onClient("hmp-spells:ready", safeSync);
+Events.onClient("hmp-spells:ready", (player: HmpSpellPlayer) => {
+    spells.syncCasting(player);
+    safeSync(player);
+});
 Events.on("playerConnect", safeSync);
 Events.on("playerDisconnect", (player: HmpSpellPlayer) => {
     castWindows.delete(Number(player.id));
@@ -64,13 +71,42 @@ Events.on("worldReady", safeSync);
 Events.on("loadingFinished", safeSync);
 Events.on("hmp:groups:changed", () => spells.policy.syncAll().catch((error) => logger.warn(`Could not refresh spell policies: ${messageOf(error)}`)));
 Events.on("resourceStop", (name?: string) => {
-    if (!name || name === "hmp-spells") spells.stop();
+    if (!name || name === "hmp-spells") {
+        if (holdScan) clearInterval(holdScan);
+        spells.stop();
+    }
     else {
         spells.rules.clear(name);
         spells.providers.clear(name);
         spells.definitions.clear(name);
+        spells.casting.clear(name);
     }
 });
+
+// The built-in casting locks: the near-death kneel, and the holds of configured owners (an admin freeze, say).
+const lockOptions = (id: string, reason: string) => ({ resource: "hmp-spells", id, aim: config.castingLock.aim, reason });
+if (config.castingLock.enabled && config.castingLock.whileDowned) {
+    Events.on("playerDowned", (player: HmpSpellPlayer) => { spells.casting.lock(player, lockOptions("downed", "downed")); });
+    // ArcaneMP 1.16 renamed playerDownedEnd and raises both; an unlock is idempotent.
+    const standUp = (player: HmpSpellPlayer) => { spells.casting.unlock(player, "hmp-spells", "downed"); };
+    Events.on("playerDownedEnded", standUp);
+    Events.on("playerDownedEnd", standUp);
+}
+const heldBy = config.castingLock.enabled ? config.castingLock.whileHeldBy : [];
+function scanHolds(player: HmpSpellPlayer): void {
+    const holds = (player as { holds?: () => Array<{ owner: string }> }).holds;
+    if (typeof holds !== "function") return;
+    let owners: string[] = [];
+    try { owners = holds.call(player).map((hold) => String(hold.owner)); }
+    catch (_) { return; }
+    for (const owner of heldBy) {
+        if (owners.includes(owner)) spells.casting.lock(player, lockOptions(`hold:${owner}`, `held by ${owner}`));
+        else spells.casting.unlock(player, "hmp-spells", `hold:${owner}`);
+    }
+}
+// The host reports a hold ending but not one starting, so holds are read twice a second while an owner is configured.
+const holdScan = heldBy.length ? setInterval(() => { for (const player of PlayerManager.getAll()) scanHolds(player); }, 500) : null;
+if (heldBy.length) Events.on("playerHoldEnded", (player: HmpSpellPlayer, owner: string) => { if (heldBy.includes(String(owner))) scanHolds(player); });
 
 function parsePayload(raw: unknown): Record<string, unknown> {
     if (typeof raw === "string") {
@@ -101,8 +137,52 @@ Events.onClient("hmp-spells:lesson-finished", (player: HmpSpellPlayer, raw: unkn
     void spells.acceptLessonResult(player, parsePayload(raw)).catch((error) => logger.warn(`Could not settle a spell lesson for #${player.id}: ${messageOf(error)}`));
 });
 
+// Each kind of target the host can report, found by network id; null where this host has no such manager.
+function managerOf(kind: "npc" | "worldObject" | "beast" | "character"): { getAll(): unknown[] } | null {
+    const manager = kind === "npc" ? (typeof NPCManager !== "undefined" ? NPCManager : null)
+        : kind === "beast" ? (typeof BeastManager !== "undefined" ? BeastManager : null)
+            : kind === "character" ? (typeof CharacterManager !== "undefined" ? CharacterManager : null)
+                : (typeof WorldObjectManager !== "undefined" ? WorldObjectManager : null);
+    return manager && typeof manager.getAll === "function" ? manager : null;
+}
+const targetLookup: TargetLookup = {
+    player: (id) => PlayerManager.getById(id) as TargetPlayer | null,
+    entity(kind, id) {
+        const manager = managerOf(kind);
+        if (!manager) return undefined;
+        try { return (manager.getAll() as Array<TargetEntity & { id: number }>).find((entity) => Number(entity.id) === id) ?? null; }
+        catch (_) { return undefined; }
+    },
+};
+
+// A refused cast reaches no hmp:spells:cast listener, and its caster sees the game's own failed cast.
+function refuseCast(player: HmpSpellPlayer, spell: string, name: string, reason: HmpSpellCastRefusal, now: number): void {
+    const report: HmpSpellCastRefusedReport<HmpSpellPlayer> = { player, spell, name, reason, receivedAt: new Date(now).toISOString() };
+    Events.emit("hmp:spells:cast-refused", report);
+    if (config.fizzleRefusedCasts) player.emit("hmp-spells:fizzle", JSON.stringify({ spell: name, reason }));
+    logger.debug(`Refused ${name || spell} from #${player.id}: ${reason}`);
+}
+
+function castRefusal(player: HmpSpellPlayer, spell: string, cast?: HogwartsMpSpellCastInfo): HmpSpellCastRefusal | null {
+    if (spells.casting.isLocked(player)) return "casting-locked";
+    if (!cast?.target || !config.castTargets.enabled) return null;
+    const range = Number(spells.definitions.get(spell)?.stats?.range);
+    try {
+        return checkCastTarget(player as unknown as TargetPlayer, cast.target, {
+            maxDistance: config.castTargets.maxDistance,
+            range: Number.isFinite(range) && range > 0 ? range : null,
+            rangeSlack: config.castTargets.rangeSlack,
+        }, targetLookup);
+    }
+    catch (error) {
+        logger.debug(`Could not check a cast target for #${player.id}: ${messageOf(error)}`);
+        return null;
+    }
+}
+
 const castWindows = new Map<number, { startedAt: number; count: number }>();
-// Every source is the caster's client's word, so every report stays advisory.
+// Every source is the caster's client's word, so every report stays advisory. The server still refuses a cast it
+// knows can't be: one under a casting lock, or one aimed at a target it can't reach.
 function reportSpell(eventName: "hmp:spells:cast" | "hmp:spells:stopped", player: HmpSpellPlayer, spell: string, name: string, cast?: HogwartsMpSpellCastInfo): void {
     const now = Date.now();
     const id = Number(player.id);
@@ -111,6 +191,9 @@ function reportSpell(eventName: "hmp:spells:cast" | "hmp:spells:stopped", player
     window.count++;
     castWindows.set(id, window);
     if (window.count > config.maxCastReportsPerSecond) return;
+    const refusal = eventName === "hmp:spells:cast" ? castRefusal(player, spell, cast) : null;
+    if (refusal) { refuseCast(player, spell, name, refusal, now); return; }
+    const target = cast?.target;
     const lockId = spells.catalog.resolve(name);
     void spells.policy.resolve(player).then((resolution) => {
         const report: HmpSpellCastReport<HmpSpellPlayer> = {
@@ -121,7 +204,11 @@ function reportSpell(eventName: "hmp:spells:cast" | "hmp:spells:stopped", player
             lockId,
             entitled: !!lockId && resolution.policy.unlockSpells.includes(lockId),
             advisory: true,
-            ...(cast ? { cast: { aimYaw: cast.aimYaw, wand: { x: cast.wand.x, y: cast.wand.y, z: cast.wand.z } } } : {}),
+            ...(cast ? { cast: {
+                aimYaw: cast.aimYaw,
+                wand: { x: cast.wand.x, y: cast.wand.y, z: cast.wand.z },
+                ...(target !== undefined ? { target: target && { kind: target.kind, id: target.id, point: { x: target.point.x, y: target.point.y, z: target.point.z } } } : {}),
+            } } : {}),
             receivedAt: new Date(now).toISOString(),
         };
         Events.emit(eventName, report);

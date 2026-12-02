@@ -9,6 +9,22 @@ export interface SpellConfig {
     definitions: HmpDefinedSpell[];
     lessons: HmpSpellLesson[];
     maxCastReportsPerSecond: number;
+    /** Plays the game's own failed cast on the caster when the server refuses a reported cast. */
+    fizzleRefusedCasts: boolean;
+    castingLock: {
+        enabled: boolean;
+        /** The built-in locks below hold aim mode off too. */
+        aim: boolean;
+        /** Lock while the player's game reports the near-death kneel. */
+        whileDowned: boolean;
+        /** Hold owners (player.hold) whose hold also locks casting, such as "hmp-admin". */
+        whileHeldBy: string[];
+    };
+    castTargets: {
+        enabled: boolean;
+        maxDistance: number;
+        rangeSlack: number;
+    };
 }
 
 // The server half of the host's Spells global; a host without Spells.define has none of it.
@@ -29,7 +45,42 @@ export interface SpellService<P extends HmpSpellPlayer> extends HmpSpellsServer<
     // The client's word that an offered lesson ended; only the pending offer's token counts.
     acceptLessonResult(player: P, result: { token?: unknown; status?: unknown; reason?: unknown }): Promise<boolean>;
     forgetPlayer(player: P): void;
+    // A client (re)started hmp-spells and holds nothing; re-send any casting lock the server keeps.
+    syncCasting(player: P): void;
     stop(): void;
 }
 
 export type EffectiveGroups = ReadonlyArray<Pick<HmpCoreGroup, "key" | "grade">>;
+
+// What the cast target check reads of the server's world.
+export interface TargetPosition { x: number; y: number; z: number }
+
+/** What the target check reads of a player: the server's own position, world and map. */
+export interface TargetPlayer {
+    id: number;
+    connected?: boolean;
+    position: TargetPosition;
+    virtualWorld?: number;
+    location?(): { areaId: string } | null;
+    isVisibleFor?(viewer: never): boolean;
+}
+
+export interface TargetEntity {
+    position: TargetPosition;
+    virtualWorld?: number;
+}
+
+export interface TargetLookup {
+    player(id: number): TargetPlayer | null;
+    /** An entity of that kind by network id; undefined when this host can't list that kind, so it goes unchecked. */
+    entity(kind: "npc" | "worldObject" | "beast" | "character", id: number): TargetEntity | null | undefined;
+}
+
+export interface TargetLimits {
+    /** Farthest a target may be from the caster, in cm. */
+    maxDistance: number;
+    /** A defined spell's own range stat, in cm, or null for the base spell's. */
+    range: number | null;
+    /** Added to `range` for movement between the cast and its report. */
+    rangeSlack: number;
+}

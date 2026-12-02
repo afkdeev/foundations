@@ -19,6 +19,12 @@ const { createSpellService, ASSIGNMENTS_METADATA_KEY, METADATA_KEY } = serviceMo
 const { createSpellClient } = clientModule;
 const { cloneLoadoutAssignments, normalizeLoadoutAssignments, normalizeSlotSpellId } = loadoutsModule;
 const { normalizeProvider, resolveProvidedSpell } = providersModule;
+// The casting lock and target check as a fresh config has them.
+const CAST_DEFAULTS = {
+    fizzleRefusedCasts: true,
+    castingLock: { enabled: true, aim: true, whileDowned: false, whileHeldBy: [] as string[] },
+    castTargets: { enabled: true, maxDistance: 8000, rangeSlack: 500 },
+};
 
 // Loads an owner config through the real hmp-lib loader. Each case gets its own directory because
 // config.load goes through require(), which would otherwise serve the first file from cache.
@@ -179,7 +185,7 @@ async function run(): Promise<void> {
     };
     const service = createSpellService({
         core: core as never,
-        config: { command: "spells", enableCommands: true, adminGroups: [], rules, definitions: [], lessons: [], maxCastReportsPerSecond: 12 },
+        config: { command: "spells", enableCommands: true, adminGroups: [], rules, definitions: [], lessons: [], maxCastReportsPerSecond: 12, ...CAST_DEFAULTS },
         players: () => [player], emit: (name, ...args) => emitted.push({ name, args }),
     });
 
@@ -370,7 +376,7 @@ async function run(): Promise<void> {
     const countRules: HmpSpellRule[] = [];
     const counts = createSpellService({
         core: core as never,
-        config: { command: "spells", enableCommands: true, adminGroups: [], rules: countRules, definitions: [], lessons: [], maxCastReportsPerSecond: 12 },
+        config: { command: "spells", enableCommands: true, adminGroups: [], rules: countRules, definitions: [], lessons: [], maxCastReportsPerSecond: 12, ...CAST_DEFAULTS },
         players: () => [player],
     });
     await counts.loadouts.set(player, 3);
@@ -414,7 +420,7 @@ async function run(): Promise<void> {
     const definedRules: HmpSpellRule[] = [];
     const defined = createSpellService({
         core: core as never,
-        config: { command: "spells", enableCommands: true, adminGroups: [], rules: definedRules, definitions: [], lessons: [], maxCastReportsPerSecond: 12 },
+        config: { command: "spells", enableCommands: true, adminGroups: [], rules: definedRules, definitions: [], lessons: [], maxCastReportsPerSecond: 12, ...CAST_DEFAULTS },
         definitions: host,
         players: () => [player],
     });
@@ -458,7 +464,7 @@ async function run(): Promise<void> {
     // A host without Spells.define keeps the game's own spells and refuses a definition.
     const older = createSpellService({
         core: core as never,
-        config: { command: "spells", enableCommands: true, adminGroups: [], rules: [], definitions: [], lessons: [], maxCastReportsPerSecond: 12 },
+        config: { command: "spells", enableCommands: true, adminGroups: [], rules: [], definitions: [], lessons: [], maxCastReportsPerSecond: 12, ...CAST_DEFAULTS },
         players: () => [player],
     });
     assert.strictEqual(older.definitions.supported(), false);
@@ -476,7 +482,7 @@ async function run(): Promise<void> {
     const outcomes: Array<Record<string, unknown>> = [];
     const teacher = createSpellService({
         core: core as never,
-        config: { command: "spells", enableCommands: true, adminGroups: [], rules: [], definitions: [], lessons: [fireLesson], maxCastReportsPerSecond: 12 },
+        config: { command: "spells", enableCommands: true, adminGroups: [], rules: [], definitions: [], lessons: [fireLesson], maxCastReportsPerSecond: 12, ...CAST_DEFAULTS },
         players: () => [player],
         emit: (name, payload) => { if (name === "hmp:spells:lesson") outcomes.push(payload as Record<string, unknown>); },
     });

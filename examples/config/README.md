@@ -41,6 +41,10 @@ one server-defined spell, Firestorm, which stays locked until granted (`/spells 
 needs HogwartsMP `1.10` or newer for `Spells.define`; an older host skips it with a warning. Its lesson,
 `FirestormLesson`, grants it once completed (`/spells teach me FirestormLesson`) and needs HogwartsMP
 `1.10` or newer for `SpellLearning.define`; on an older host it fails as unsupported and grants nothing.
+Its `castingLock` locks nothing by itself (`whileDowned` off, no `whileHeldBy` owners) until a resource asks through
+`casting.lock`, and `castTargets` refuses a defined spell's cast aimed at a target the server can't find, in
+another world, hidden from the caster or past 80 m. The lock's casting and aim holds, the cast target and the
+fizzle need ArcaneMP `1.16` or newer; an older host keeps only the server side of the lock.
 `hmp-progression` includes XP/talent bounds, reconciliation timeouts, closed-test admin permissions, and
 whether each character's lit Floo flames and Field Guide are kept.
 `hmp-houses` includes group projection, point-balance policy, closed-testing command permissions, no

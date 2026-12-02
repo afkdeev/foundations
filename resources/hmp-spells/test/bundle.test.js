@@ -37,7 +37,7 @@ global.Imports = { get: (name) => {
     if (name === "hmp-core") return core;
     throw new Error(`Unexpected import ${name}`);
 } };
-global.PlayerManager = { getAll: () => [player] };
+global.PlayerManager = { getAll: () => [player], getById: (id) => id === player.id ? player : null };
 const serverEmits = [];
 global.Events = {
     on: (name, handler) => serverHandlers.set(name, handler),
@@ -72,7 +72,7 @@ assert.deepStrictEqual([...definedSpells.keys()], ["firestorm"], "configured def
 assert.ok(warnings.some((message) => message.includes("Could not define spell 'Icebolt'")), "a definition the host refuses leaves the others");
 assert.strictEqual(serverExports.get("catalog").resolve("firestorm"), "Spell_Firestorm");
 assert.strictEqual(serverExports.get("definitions").list("hmp-spells")[0].resource, "hmp-spells");
-assert.deepStrictEqual([...serverExports.keys()], ["catalog", "policy", "rules", "providers", "definitions", "grants", "lessons", "loadouts", "status"]);
+assert.deepStrictEqual([...serverExports.keys()], ["catalog", "policy", "rules", "providers", "definitions", "grants", "lessons", "loadouts", "casting", "status"]);
 assert.ok(serverHandlers.has("client:hmp-spells:ready"));
 assert.ok(serverHandlers.has("client:hmp-spells:assignments"));
 assert.ok(serverHandlers.has("client:hmp-spells:cast"));
@@ -109,7 +109,11 @@ global.Spells = {
 };
 global.Game = { notify() {} };
 require(path.resolve(__dirname, "..", "dist", "client.js"));
-assert.deepStrictEqual([...clientExports.keys()], ["clientStatus", "loadout", "cooldowns", "setLoadoutSlot", "cast", "importNativeAssignments"]);
+assert.deepStrictEqual([...clientExports.keys()], ["clientStatus", "loadout", "cooldowns", "setLoadoutSlot", "cast", "importNativeAssignments", "castingState"]);
+// A HogwartsMP 1.15 client has no LocalPlayer casting holds and no fizzle: the server's word is kept, nothing throws.
+clientHandlers.get("hmp-spells:casting")(JSON.stringify({ casting: true, aim: true }));
+assert.deepStrictEqual(clientExports.get("castingState")(), { casting: true, aim: true });
+assert.strictEqual(clientHandlers.get("hmp-spells:fizzle")(JSON.stringify({ spell: "Lumos", reason: "casting-locked" })), false);
 assert.ok(clientHandlers.has("hmp-spells:policy"));
 assert.ok(clientHandlers.has("hmp-spells:assignments-saved"));
 assert.ok(clientHandlers.has("spellAssignment"));
@@ -135,6 +139,24 @@ assert.ok(clientHandlers.has("spellLearningFinished"));
 clientHandlers.get("hmp-spells:lesson")(JSON.stringify({ token: 1, id: "FirestormLesson", lesson: { title: "Firestorm" } }));
 assert.deepStrictEqual([clientEmits.at(-1).name, JSON.parse(clientEmits.at(-1).payload)], ["hmp-spells:lesson-finished", { token: 1, status: "failed", reason: "unsupported" }]);
 clientHandlers.get("resourceStop")("hmp-spells");
+// ArcaneMP 1.16: the lock goes through the host's own casting and aim holds, and a refused cast fizzles.
+const holds = [];
+let fizzles = 0;
+global.LocalPlayer = {
+    setCastingEnabled: (enabled) => holds.push(`casting ${enabled}`),
+    setAimEnabled: (enabled) => holds.push(`aim ${enabled}`),
+};
+global.Spells.fizzle = () => { fizzles++; return true; };
+clientExports.clear();
+clientHandlers.clear();
+delete require.cache[path.resolve(__dirname, "..", "dist", "client.js")];
+require(path.resolve(__dirname, "..", "dist", "client.js"));
+clientHandlers.get("hmp-spells:casting")(JSON.stringify({ casting: true, aim: false }));
+assert.deepStrictEqual(holds.splice(0), ["casting false"]);
+assert.strictEqual(clientHandlers.get("hmp-spells:fizzle")(JSON.stringify({ spell: "Lumos", reason: "casting-locked" })), true);
+assert.strictEqual(fizzles, 1);
+clientHandlers.get("resourceStop")("hmp-spells");
+assert.deepStrictEqual(holds.splice(0), ["casting true"], "stopping hmp-spells gives the casting hold back");
 async function assignmentSaveContract() {
     // Defining the configured spells re-syncs connected players; start from a quiet reply log.
     await new Promise(setImmediate);
@@ -211,6 +233,36 @@ async function assignmentSaveContract() {
         ["/Game/Spells/Lumos/DA_LumosSpellRecord", "Lumos", "Spell_Lumos", false, true, false],
         ["Firestorm", "Firestorm", "Spell_Firestorm", true, true, false],
     ]);
+
+    // The casting lock: owner-scoped, sent to the client, and a cast under it is refused with a fizzle.
+    const casting = serverExports.get("casting");
+    serverReplies.length = 0;
+    serverEmits.length = 0;
+    assert.strictEqual(casting.lock(player, { resource: "hmp-arena", reason: "countdown" }), true);
+    assert.deepStrictEqual(serverReplies.map((reply) => [reply.name, JSON.parse(reply.payload)]), [["hmp-spells:casting", { casting: true, aim: true }]]);
+    serverHandlers.get("playerSpellCast")(player, "Firestorm", { aimYaw: 0, wand: { x: 0, y: 0, z: 0 }, target: null });
+    await new Promise(setImmediate);
+    assert.deepStrictEqual(casts(), [], "a cast under a casting lock is not reported");
+    assert.strictEqual(serverEmits.at(-1).name, "hmp:spells:cast-refused");
+    assert.strictEqual(serverEmits.at(-1).payload.reason, "casting-locked");
+    assert.deepStrictEqual(JSON.parse(serverReplies.at(-1).payload), { spell: "Firestorm", reason: "casting-locked" });
+    assert.strictEqual(serverReplies.at(-1).name, "hmp-spells:fizzle");
+    serverReplies.length = 0;
+    serverHandlers.get("client:hmp-spells:ready")(player);
+    assert.deepStrictEqual(serverReplies[0] && JSON.parse(serverReplies[0].payload), { casting: true, aim: true }, "a restarted client gets the standing lock back");
+    serverHandlers.get("resourceStop")("hmp-arena");
+    assert.strictEqual(casting.isLocked(player), false, "a stopping resource takes its locks with it");
+    // ArcaneMP 1.16 reports the target: one past castTargets.maxDistance (80 m), or one the server can't find, is refused.
+    player.position = { x: 0, y: 0, z: 0 };
+    player.virtualWorld = 0;
+    serverEmits.length = 0;
+    serverHandlers.get("playerSpellCast")(player, "Firestorm", { aimYaw: 0, wand: { x: 0, y: 0, z: 0 }, target: { kind: "point", id: null, point: { x: 8100, y: 0, z: 0 } } });
+    serverHandlers.get("playerSpellCast")(player, "Firestorm", { aimYaw: 0, wand: { x: 0, y: 0, z: 0 }, target: { kind: "player", id: 99, point: { x: 10, y: 0, z: 0 } } });
+    serverHandlers.get("playerSpellCast")(player, "Firestorm", { aimYaw: 0, wand: { x: 0, y: 0, z: 0 }, target: { kind: "point", id: null, point: { x: 2900, y: 0, z: 0 } } });
+    await new Promise(setImmediate);
+    assert.deepStrictEqual(serverEmits.filter((event) => event.name === "hmp:spells:cast-refused").map((event) => event.payload.reason), ["target-range", "target-missing"]);
+    assert.deepStrictEqual(casts().map((report) => report.cast.target), [{ kind: "point", id: null, point: { x: 2900, y: 0, z: 0 } }]);
+
     serverHandlers.get("resourceStop")("hmp-spells");
     assert.deepStrictEqual(removedSpells, ["Firestorm"], "stopping hmp-spells removes the spells it defined");
 }
