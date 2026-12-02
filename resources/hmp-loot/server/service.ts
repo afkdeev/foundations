@@ -1,9 +1,10 @@
 import type { HmpLootDefinition, HmpLootFamilies, HmpLootItem, HmpLootPlayer, HmpLootPolicy, HmpLootRecord, HmpLootSpotFamily, HmpLootSpotTake, HmpLootState, HmpLootStatus, HmpLootTake } from "../types";
-import type { LootDependencies, LootService, WorldLootKind } from "./internal";
+import type { LootDependencies, LootService, SwitchableLootFamilies, WorldLootKind } from "./internal";
 
-const NONE: HmpLootFamilies = Object.freeze({ chests: false, moonstones: false, foragables: false, pouches: false });
+const NONE: HmpLootFamilies = Object.freeze({ chests: false, moonstones: false, foragables: false, pouches: false, coins: false });
 const SPOT_FAMILIES: readonly HmpLootSpotFamily[] = ["moonstones", "foragables"];
-const WORLD_LOOT_KINDS = Object.freeze({ chests: "chest", pouches: "pouch" } as const);
+const WORLD_LOOT_KINDS = Object.freeze({ chests: "chest", pouches: "pouch", coins: "coins" } as const);
+const WORLD_LOOT_FAMILIES = ["chests", "pouches", "coins"] as const;
 const WORLD_LOOT_EVENT = "hmp-loot:world-loot";
 
 const recordId = (key: string, characterId: number | null): string => `${key}\u0000${characterId ?? 0}`;
@@ -29,7 +30,7 @@ function createLootService<P extends HmpLootPlayer>(dependencies: LootDependenci
     let readyPromise: Promise<void> | null = null;
     let stopSweep: (() => void) | null = null;
     // What this resource changed, so stop puts back what it found and leaves other owners' settings alone.
-    let switchedOff: Partial<HmpLootFamilies> = {};
+    let switchedOff: Partial<SwitchableLootFamilies> = {};
     let policyFound: Partial<Record<HmpLootSpotFamily, HmpLootPolicy>> = {};
     let policySet: Record<HmpLootSpotFamily, HmpLootPolicy | null> = { moonstones: null, foragables: null };
     // What each client refuses on worldLootRequest, on a host without World.suppressLoot (ArcaneMP 1.16 or newer).
@@ -137,16 +138,18 @@ function createLootService<P extends HmpLootPlayer>(dependencies: LootDependenci
     // gameLoot wins for its families; one it leaves out follows suppressGameLoot. Only what differs from what
     // the host holds now is changed, and "native" never is, so another owner's policy stands. A host up to
     // HogwartsMP 1.15 switches chests and pouches off with World.suppressLoot; ArcaneMP 1.16 removed it, so each
-    // client refuses them on worldLootRequest instead, as syncWorldLoot tells it.
+    // client refuses them on worldLootRequest instead, as syncWorldLoot tells it. Loose Knut stacks (coins) were never
+    // covered by World.suppressLoot: only a client that raises worldLootRequest can refuse them.
     function applyGameLoot(): void {
         const policyHost = typeof world.setLootPolicy === "function" && !!world.lootPolicy;
         const switchHost = typeof world.suppressLoot === "function";
         const found = switchHost ? world.lootSuppressed : undefined;
-        const off: Partial<HmpLootFamilies> = {};
+        const off: Partial<SwitchableLootFamilies> = {};
         const refuse: WorldLootKind[] = [];
-        for (const family of ["chests", "pouches"] as const) {
+        for (const family of WORLD_LOOT_FAMILIES) {
             if (!config.suppressGameLoot[family]) continue;
             if (!switchHost) refuse.push(WORLD_LOOT_KINDS[family]);
+            else if (family === "coins") logger?.warn("suppressGameLoot.coins needs ArcaneMP 1.16 or newer (worldLootRequest); this host leaves loose Knuts collectable");
             else if (!found?.[family]) off[family] = true;
         }
         const wanted: Partial<Record<HmpLootSpotFamily, HmpLootPolicy>> = {};
@@ -256,7 +259,7 @@ function createLootService<P extends HmpLootPlayer>(dependencies: LootDependenci
     function suppressedGameLoot(): HmpLootFamilies {
         const out = { ...NONE, ...switchedOff };
         for (const family of SPOT_FAMILIES) if (policySet[family]) out[family] = true;
-        for (const family of ["chests", "pouches"] as const) if (refusedWorldLoot.includes(WORLD_LOOT_KINDS[family])) out[family] = true;
+        for (const family of WORLD_LOOT_FAMILIES) if (refusedWorldLoot.includes(WORLD_LOOT_KINDS[family])) out[family] = true;
         return out;
     }
 

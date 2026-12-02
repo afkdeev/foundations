@@ -157,6 +157,11 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
   and to every connected client once startup is done; the refusals end when the resource stops. On
   HogwartsMP `1.15` or older `World.suppressLoot` still hides them as before. The configuration is unchanged,
   and `status().suppressedGameLoot` counts refused chests and pouches as switched off.
+- `hmp-loot` `suppressGameLoot` takes a `coins` family for the game's loose Knut stacks. It is `false` by
+  default, so they stay collectable as before; `true` has the client refuse them on `worldLootRequest`
+  (ArcaneMP `1.16` or newer). `World.suppressLoot` never covered them, so on HogwartsMP `1.15` or older the
+  setting logs a warning and changes nothing. `HmpLootFamilies`, and so `status().suppressedGameLoot`, gain
+  `coins`.
 - On hosts that supply `accountId`, every player's `hmp-core` session is `verified`, so every player
   passes `hmp-admin`'s `requireVerifiedIdentity` gate and the role groups in `roleRules` take effect for
   them. A staff group set on an account made before then reaches its player again once the account is

@@ -1,7 +1,7 @@
-// The game's own chests and coin pouches that suppressGameLoot switches off. ArcaneMP 1.16 removed the server's
+// The game's own chests, coin pouches and loose Knut stacks that suppressGameLoot switches off. ArcaneMP 1.16 removed the server's
 // World.suppressLoot, so the client refuses them on worldLootRequest: no prompt, and interact does nothing on them.
 // The server names the kinds; an older host never raises the event, and switches them off itself.
-const KINDS = new Set<string>(["chest", "pouch"]);
+const KINDS = new Set<string>(["chest", "pouch", "coins"]);
 let refused = new Set<string>();
 
 function refresh(): void {

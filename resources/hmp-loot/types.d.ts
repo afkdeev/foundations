@@ -65,6 +65,11 @@ export interface HmpLootFamilies {
     foragables: boolean;
     /** The game's coin pouches ("Search Pouch"). */
     pouches: boolean;
+    /**
+     * The game's loose Knut stacks (worldLootRequest kind "coins"); refused on each client, ArcaneMP 1.16 or newer only.
+     * World.suppressLoot never covered them, so an older host leaves them collectable.
+     */
+    coins: boolean;
 }
 
 /** Who spawns a family of the game's own Overland loot: each client's game, nobody, or the server (LootSpots). */
@@ -97,7 +102,7 @@ export interface HmpLootStatus {
     records: number;
     /**
      * Families of the game's own loot this resource switched off, under "server" too. On ArcaneMP 1.16 or newer,
-     * chests and pouches count when each client refuses them (worldLootRequest).
+     * chests, pouches and coins count when each client refuses them (worldLootRequest).
      */
     suppressedGameLoot: HmpLootFamilies;
     /** The policy this resource put each family under; null for one it left as it found it. */

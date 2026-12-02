@@ -11,7 +11,8 @@
     "chests": true,
     "moonstones": true,
     "foragables": true,
-    "pouches": true
+    "pouches": true,
+    "coins": false
   },
   "gameLoot": {
     "moonstones": "server",

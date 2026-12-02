@@ -27,7 +27,7 @@ global.Imports = { get: (name) => {
     if (name === "hmp-core") return core;
     if (name === "hmp-lib") return {
         logger: { create: () => logger },
-        config: { load: (_path, options) => ({ ...options.defaults, suppressGameLoot: { chests: true, moonstones: true, foragables: true, pouches: true }, lootables }), env: { boolean: (_value, fallback) => fallback } },
+        config: { load: (_path, options) => ({ ...options.defaults, suppressGameLoot: { chests: true, moonstones: true, foragables: true, pouches: true, coins: false }, lootables }), env: { boolean: (_value, fallback) => fallback } },
         command: { createRouter: () => ({
             register: (name, _options, handler) => commands.set(name, handler),
             handle: async (p, message, command, args) => { const h = commands.get(command); if (!h) return false; await h({ player: p, message, command, invokedAs: command, args, usage: "usage", reply() { return true; } }); return true; },
@@ -66,7 +66,7 @@ assert.ok(clientHandlers.has("hmp-loot:ready"), "the client asks which of the ga
     assert.strictEqual(status.state, "ready", status.lastError);
     assert.strictEqual(status.lootables, 2);
     assert.deepStrictEqual(policies, [{ moonstones: "suppressed", foragables: "suppressed" }]);
-    assert.deepStrictEqual(status.suppressedGameLoot, { chests: true, moonstones: true, foragables: true, pouches: true });
+    assert.deepStrictEqual(status.suppressedGameLoot, { chests: true, moonstones: true, foragables: true, pouches: true, coins: false });
     const refuse = JSON.stringify({ refuse: ["chest", "pouch"] });
     assert.deepStrictEqual(sent, [["hmp-loot:world-loot", refuse]], "connected clients are told once startup is done");
     clientHandlers.get("hmp-loot:ready")(player);
@@ -105,6 +105,8 @@ assert.ok(clientHandlers.has("hmp-loot:ready"), "the client asks which of the ga
     handlers.get("resourceStop")("hmp-loot");
     assert.strictEqual(refreshes, 2);
     assert.strictEqual(request("chest"), true, "a stopped resource refuses nothing");
+    handlers.get("hmp-loot:world-loot")(JSON.stringify({ refuse: ["coins"] }));
+    assert.deepStrictEqual([request("coins"), request("chest")], [false, true], "loose Knuts are refused only when the server names them");
     delete global.WorldLoot;
     handlers.get("hmp-loot:world-loot")(JSON.stringify({ refuse: ["chest"] }));
     assert.strictEqual(request("chest"), false, "a host without WorldLoot still answers the event");

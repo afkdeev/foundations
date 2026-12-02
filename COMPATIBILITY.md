@@ -91,7 +91,8 @@ declare. The debug builtins `1.16` renamed with a `_` prefix and left out of the
 - `hmp-loot`: `1.16` removed `World.suppressLoot` and `World.lootSuppressed`. Moonstones and foragables
   go off through `World.setLootPolicy` as before. The game's chests and coin pouches can no longer be
   taken out of the world: the `hmp-loot` client refuses them on `worldLootRequest`, so they stay visible
-  but offer no prompt. Loose Knut stacks stay collectable.
+  but offer no prompt. Loose Knut stacks stay collectable unless `suppressGameLoot.coins` is set, which
+  only a `1.16` client can honour.
 - `hmp-admin`: silence mode mutes the configured ambience events with the server's
   `Audio.setMutedEvents`, so `/silence off` plays them again at once, and the server scope of `/silence`
   calls `Audio.stopAll()` (the new name of `stopAllSounds()`).

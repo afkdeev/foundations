@@ -26,7 +26,7 @@ Copy `examples/config/data/hmp-loot.json` to `<server-root>/data/hmp-loot.json`:
   "command": "loot",
   "enableCommands": true,
   "adminGroups": [{ "key": "admin", "minimumGrade": 1 }],
-  "suppressGameLoot": { "chests": true, "moonstones": true, "foragables": true, "pouches": true },
+  "suppressGameLoot": { "chests": true, "moonstones": true, "foragables": true, "pouches": true, "coins": false },
   "gameLoot": { "moonstones": "server", "foragables": "server" },
   "lootSpots": {
     "mode": "shared",
@@ -65,9 +65,12 @@ Copy `examples/config/data/hmp-loot.json` to `<server-root>/data/hmp-loot.json`:
     (`World.suppressLoot` was removed), so the `hmp-loot` client refuses them on `worldLootRequest`. They stay
     in the world, but offer no prompt and the interact button does nothing on them. The server tells each
     client which kinds to refuse when its `hmp-loot` client starts (`hmp-loot:ready`) and every connected
-    client once startup is done; the refusals end when the resource stops. Loose Knut stacks are not a
-    pouch and stay collectable.
+    client once startup is done; the refusals end when the resource stops.
   - Chests and coin pouches, HogwartsMP `1.15` or older: `World.suppressLoot` hides them on every client.
+  - `coins`, the loose Knut stacks lying in the world (`worldLootRequest` kind `"coins"`): `false` by default,
+    so they stay collectable. `true` has the `hmp-loot` client refuse them like chests and pouches, on ArcaneMP
+    `1.16` or newer only. `World.suppressLoot` never covered them, so an older host logs a warning and leaves
+    them collectable.
 - `gameLoot` picks who spawns the game's own Overland moonstone deposits and foragables while the resource
   runs: `"native"` (each player's game, with their own copy of every spawn), `"suppressed"` (nobody) or
   `"server"` (one copy of each of the game's spots for everyone, streamed to players within 150 m). A family

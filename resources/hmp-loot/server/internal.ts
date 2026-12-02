@@ -48,12 +48,15 @@ export interface NativeLootables<P> {
  * and coin pouches on worldLootRequest instead.
  */
 export interface NativeWorldLoot extends Partial<HogwartsMpServerWorldLoot> {
-    readonly lootSuppressed?: HmpLootFamilies;
-    suppressLoot?(families: Partial<HmpLootFamilies>): boolean;
+    readonly lootSuppressed?: SwitchableLootFamilies;
+    suppressLoot?(families: Partial<SwitchableLootFamilies>): boolean;
 }
 
+/** The families World.suppressLoot covered: never the loose Knut stacks. */
+export type SwitchableLootFamilies = Omit<HmpLootFamilies, "coins">;
+
 /** The game's world loot kinds a client refuses for a suppressGameLoot family, on a host without World.suppressLoot. */
-export type WorldLootKind = "chest" | "pouch";
+export type WorldLootKind = "chest" | "pouch" | "coins";
 
 /** The Framework's LootSpots builtin (HogwartsMP 1.11 or newer), as far as this resource uses it. */
 export interface NativeLootSpots {
@@ -86,7 +89,7 @@ export interface LootDependencies<P extends HmpLootPlayer> {
     players(): P[];
     logger?: Pick<HmpLogger, "warn" | "info">;
     emit?: (eventName: string, payload: unknown) => void;
-    /** Sends one player's client an event; how clients learn which of the game's chests and pouches to refuse. */
+    /** Sends one player's client an event; how clients learn which of the game's chests, pouches and coins to refuse. */
     send?: (player: P, eventName: string, payload: string) => void;
     now?: () => number;
     schedule?: (fn: () => void, ms: number) => () => void;
