@@ -101,7 +101,8 @@ and keeps the behaviour it had. What each resource uses on `1.16`, and what an o
 - `hmp-admin`: silence mode mutes the configured ambience events with the server's
   `Audio.setMutedEvents`, so `/silence off` plays them again at once, and the server scope of `/silence`
   calls `Audio.stopAll()` (the new name of `stopAllSounds()`). On an older host silence mode stops every
-  sound on each client in each room it enters, through `Audio.stopAllSounds()` on the server.
+  sound on each client in each room it enters with the client's `Audio.stopAll()`, and the server scope
+  calls `Audio.stopAllSounds()`.
 - `hmp-blips`: player blips are sized with `Blips.setPlayerBlipScale`, `1.16`'s name for the deprecated
   `setBlipScale`. Markers are sent unchanged, and `1.16` shows them on the game's Overland, castle and
   Hogsmeade maps with their labels. An older host sizes player blips with `setBlipScale`.
