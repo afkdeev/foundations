@@ -558,16 +558,6 @@ declare global {
         ): HogwartsMpNpc | undefined;
     };
     const NPCManager: { getAll(): HogwartsMpNpc[] };
-    /** Any server entity handle: a network id, a position and the virtual world it replicates in. */
-    interface HogwartsMpEntityHandle {
-        readonly id: number;
-        readonly position: HogwartsMpVector3;
-        readonly virtualWorld: number;
-    }
-    const BeastManager: { getAll(): HogwartsMpEntityHandle[] };
-    const CharacterManager: { getAll(): HogwartsMpEntityHandle[] };
-    const WorldObjectManager: { getAll(): HogwartsMpEntityHandle[] };
-
     /** Server: what every live replicated entity shares, as its manager's `getAll()` lists it. */
     interface HogwartsMpEntity {
         /** Network id, stable for the entity's lifetime. */
