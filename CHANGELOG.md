@@ -159,7 +159,8 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
   server measures the radius from where the entity is on the server when F arrives, again after menus and
   progress, so a client never names a position. The server tells each player which moving interactions are
   within their prompt distance every `entityScanMs` (250 ms by default, 100-2000), only when that list or a
-  distance by 50 cm changes, and only while one is registered. A player's own entity never prompts them, an
+  distance by 50 cm changes or their client asks for its snapshot again, and only while one is registered,
+  resolving each followed entity once a scan. A player's own entity never prompts them, an
   entity in another virtual world never counts, and one that is gone does nothing. It takes no `object`,
   `character` or `seat`. `"entityPrompts": false` in `data/hmp-interact.json` (or
   `HMP_INTERACT_ENTITY_PROMPTS=false`) keeps them registered but inert. It needs ArcaneMP `1.16` or newer

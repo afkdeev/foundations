@@ -287,7 +287,8 @@ Interact.register({
   origin (110 cm, the host's own height, by default).
 - The client has no position for an NPC or a beast, so the server measures: every `entityScanMs` it
   tells each player which moving interactions are within their `promptDistance`, sending only when that
-  list changes or a distance moves by 50 cm, and only while a moving interaction is registered.
+  list changes, a distance moves by 50 cm or the client asks for its snapshot again (after a restart), and
+  only while a moving interaction is registered. Each scan resolves a followed entity once for every player.
 - F is checked like any other interaction: the server measures `radius` from where the entity is on the
   server when the trigger arrives, and again after a menu or progress. An entity in another virtual world
   than the player's, or one that is gone, does nothing. A player's own entity never prompts them.
