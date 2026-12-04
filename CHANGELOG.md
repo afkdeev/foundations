@@ -10,22 +10,26 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 - `hmp-admin` stops the game's ambience. `/silence` (or **Stop ambience** in the environment menu)
   stops every sound playing at that moment for the players in the admin's room, matched on map, region
   and virtual world, and `/silence server` for every connected player: the ambience and music loops
-  stay off, while footsteps, voices and spells start again with the next one. The client uses
-  `Audio.stopAll()`, which stops every engine sound, so other resources' looping sounds stop too, in
-  silence mode at each room change. `/silence on` keeps the
-  ambience off until `/silence off`: each client stops the sounds once, then again in every room it
-  enters, never on a timer, and a player who joins or reconnects gets the mode once their session is
-  ready, as does every ready session when `hmp-admin` starts again. `/silence off` ends the mode without
-  a loading screen; the game does not start a stopped ambience again by itself, so it comes back at each
-  player's next load, or at once with `/silence restore [room|server]`, which reloads the map of each
-  Overland player in the admin's room (the default) or on the server where they stand, behind its
+  stay off, while footsteps, voices and spells start again with the next one. It uses `Audio.stopAll()`,
+  which stops every engine sound, so other resources' looping sounds stop too. `/silence on` keeps the
+  ambience off for every player until `/silence off`. On ArcaneMP `1.16` or newer the server mutes the
+  Wwise events in the new `"silenceEvents"` (sixteen ambience and crowd chatter loops from the game's own
+  soundbanks by default, at most 64) with `Audio.setMutedEvents`: every client refuses them, joiners and
+  every room included, other sounds play on, and `/silence off` plays them again at once with no loading
+  screen. Silence mode adds its events to the host's muted list and takes back only those, also when
+  `hmp-admin` stops. On an older host, or with an empty `"silenceEvents"`, each client stops the sounds
+  once, then again in every room it enters, never on a timer, and a player who joins or reconnects gets
+  the mode once their session is ready, as does every ready session when `hmp-admin` starts again;
+  `/silence off` then ends the mode without a loading screen, and the ambience comes back at each player's
+  next load. `/silence restore [room|server]` brings a stopped ambience back at once by reloading the map
+  of each Overland player in the admin's room (the default) or on the server where they stand, behind its
   loading screen, and is refused while silence mode is on. `"silenceAtStart": true` in
   `data/hmp-admin.json`, or `HMP_ADMIN_SILENCE_AT_START=true`, turns silence mode on from every start.
   `"silenceCommand"` (or `HMP_ADMIN_SILENCE_COMMAND`) renames the command, and an empty name turns it
   off, leaving the environment menu. Only staff with `admin.environment` can run it; the command
   refuses anyone else before doing anything. `actions.environment` gains `silence`, `silenced`,
   `silenceMode` and `restoreAmbience`, gated by `admin.environment` and audited, and `status()` reports
-  `silenceMode`.
+  `silenceMode` and `silenceMuting` (whether the mode mutes events on this host).
 
 - The `hmp-housewars` gamemode: houses fight each other for the House Cup. Players join a battle lobby as
   their character's house (`/housewars host [arena]`, `join`, `start`), and the houses fight
@@ -142,9 +146,118 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
   each update with a short transition that reduced motion turns off, names its key by the player's
   keyboard layout through `Key.getLabel`, and closes itself after `timeoutMs` without an update
   (10 s, or 4 s once there is a result). `contest(player, null)` closes it; `close(player)` leaves it.
+- `hmp-ui` registers the Arcanum fonts it ships for world text on every client, `arcanum-display`
+  (Cinzel) and `arcanum-body` (Spectral, SemiBold as its bold face), so a server `TextLabel` can draw in
+  them. The server's `fonts()` export returns the two family names to pass as a label's `font`, or `""`
+  for both when `"worldFonts"` is off in the new `data/hmp-ui.json` (or `HMP_UI_WORLD_FONTS=false`). It is
+  on by default and changes nothing on screen until a label asks for a family. Each client asks once its
+  script runs and is answered once per connection. A host without `Fonts` (older than HogwartsMP `1.14`)
+  registers nothing, and its labels draw in the game's font.
+- `hmp-interact` interactions can follow a moving entity. A registration's `entity` (`{ kind, id }`, the
+  kind one of `player`, `npc`, `beast`, `worldObject` or `character` and the id its network id) takes the
+  place of `position`: the prompt rides over the body through the client's `Hud.showPromptOn`, and the
+  server measures the radius from where the entity is on the server when F arrives, again after menus and
+  progress, so a client never names a position. The server tells each player which moving interactions are
+  within their prompt distance every `entityScanMs` (250 ms by default, 100-2000), only when that list or a
+  distance by 50 cm changes or their client asks for its snapshot again, and only while one is registered,
+  resolving each followed entity once a scan. A player's own entity never prompts them, an
+  entity in another virtual world never counts, and one that is gone does nothing. It takes no `object`,
+  `character` or `seat`. `"entityPrompts": false` in `data/hmp-interact.json` (or
+  `HMP_INTERACT_ENTITY_PROMPTS=false`) keeps them registered but inert. It needs ArcaneMP `1.16` or newer
+  for `Hud.showPromptOn`; an older client shows no prompt for them, and fixed zones work as before.
+- `hmp-interact` takes F from the game while one of its prompts is offered, so one press never both runs an
+  interaction and sits the player on the game's own chair or opens its door. The client holds the key
+  through `Game.setKeySwallowed` (the key the interact shortcut sits on now, after a rebind) only while a
+  prompt shows, and gives it back as soon as none does, when it is disabled and when it stops; with no prompt
+  the game's F works as before. `"swallowKey": false` in `data/hmp-interact.json` (or
+  `HMP_INTERACT_SWALLOW_KEY=false`) leaves F with the game. It needs ArcaneMP `1.16` or newer; an older
+  client shares F with the game as before.
+- `hmp-interact` seats keep the sitter from casting, as the game's own seats do: the client anchors them
+  with `seated: true`, which refuses their spells and Protego until they stand up. A seat's
+  `seated: false` lets them cast. It needs ArcaneMP `1.16` or newer; a host that refuses the option seats
+  them without it, as before.
+- `hmp-spells` casting lock: `casting.lock(player, { resource, id, aim, reason })` keeps a player from
+  casting, through the host's own `LocalPlayer.setCastingEnabled` and `setAimEnabled` holds on ArcaneMP
+  `1.16` or newer. Locks are keyed by owner, so casting stays off while any stands and one resource's
+  `unlock` never lifts another's; a resource's locks go when it stops, and a reloaded client gets its
+  standing lock back. `castingLock.whileDowned` locks during the near-death kneel and
+  `castingLock.whileHeldBy` during the named `player.hold` owners' holds, such as `"hmp-admin"`; both are
+  off by default, and `"castingLock": { "enabled": false }` turns the lock off. On an older client nothing
+  is held, and the server still refuses casts reported under a lock.
+- `hmp-spells` can check a defined spell's cast target on ArcaneMP `1.16` or newer, where the report of a
+  cast carries `cast.target`. With `"castTargets": { "enabled": true }` (off by default) a cast aimed at
+  an entity the server can't find, in another world or on another map, at a player hidden from the caster,
+  or farther than `maxDistance` (80 m) or the spell's own `range` plus `rangeSlack` raises
+  `hmp:spells:cast-refused` with its reason instead of `hmp:spells:cast`. A cast reported under a casting
+  lock is refused the same way. With `fizzleRefusedCasts` (on by default) the caster of a refused cast
+  sees the game's own failed cast, `Spells.fizzle()`, on ArcaneMP `1.16` or newer.
+- `hmp-spells` spoken incantations on ArcaneMP `1.16` or newer, off by default (`"speech": { "enabled": true }`):
+  each client listens through `Speech.listen` for the incantations of the spells its policy unlocks, and
+  sends what it hears to the server. The server drops one past `speech.maxPerSecond` (2) or for a spell the
+  caster's policy doesn't unlock, raises `hmp:spells:incantation` for the rest and, with `speech.cast`,
+  has the client cast that spell from its active set, unless a casting lock holds the caster. The client's new `castSpell(name)` casts a spell by
+  name from the slot holding it. An older client hears nothing.
+- `hmp-worldstate` holds the house common-room entrances. `/worldstate commonroom <house> <game|open|closed>`
+  holds the Gryffindor portrait, Hufflepuff barrel, Ravenclaw eagle door or Slytherin wall open or closed
+  for every player, joiners included, through `World.setCommonRoomEntrance`; `closed` keeps out the house's
+  own members and professors too, and `game` hands it back to its own trigger. Holds are stored in the new
+  `commonrooms` system with the staff account behind each one, applied again at every start, and handed
+  back to the game when `hmp-worldstate` stops. The `commonRooms` export (`available`, `get`, `list`,
+  `set`) does the same for other resources. `"commonRooms": { "enabled": false }` turns it off. It needs
+  ArcaneMP `1.16` or newer; an older host leaves every entrance to the game and keeps stored holds.
+- `hmp-world` can take the game's own prompt off the Room of Requirement's stations. The new
+  `policy.sanctuaryStations` (`planter`, `potionStation`, `loom`, each `true` by default) goes to
+  `Sanctuary.setNativeStations`: a kind set to `false` offers no F prompt or menu in any room, for every
+  player and joiner, so a resource can run its own herbology, brewing or gear upgrades there. While all
+  three stay `true` nothing is sent; `policy.set` changes only the kinds it names, and stopping
+  `hmp-world` hands the stations back to the game. It needs ArcaneMP `1.16` or newer; an older host keeps
+  the game's prompts.
+- `hmp-npcs` spawns a mod's enemies. `"moddedEnemies"` in `data/hmp-npcs.json` (default `[]`, at most 128)
+  lists their Blueprint class paths, rooted at the mod's folder (`/<Mod>/<Dir>/BP_X.BP_X_C`), bare or as
+  `{ "id", "label" }`, and a malformed entry stops the resource at startup. On ArcaneMP `1.16` or newer,
+  whose `NPC.create` takes them, they join the catalog after the verified enemies, marked `modded: true`,
+  and `spawn` takes the class path as its `enemyId`; any class path not listed is refused as an unknown
+  id. `status()` gains `moddedEnemies`. An older host leaves the list out with one warning, so the catalog
+  and `spawn` stay as before.
+- `hmp-characters` cosmetics on ArcaneMP `1.16` or newer. The `appearance` export gains
+  `setCosmetic(player, slot, cosmetic)`, `getCosmetics(player)` and `clearCosmetics(player)`: a gear
+  look or 1-4 meshes in a named slot, worn over the character's own look on every client and saved with
+  the active character under the `cosmetics` metadata key. The server checks each cosmetic the way the
+  host does (slot name, never a gear slot, at most 8 slots, asset paths, offsets, materials and `hides`)
+  and refuses the rest. A save that fails takes the cosmetic off again. Saved slots are worn again on each
+  load and come off on unload, so a switch never carries one character's cosmetics to the next.
+  `"cosmetics": false` in `data/hmp-characters.json` (or `HMP_CHARACTERS_COSMETICS=false`) turns them
+  off, and `"cosmeticSlots"` limits the slot names other resources may fill. An older host, or cosmetics
+  turned off, wears nothing, and the API resolves `false` and keeps what is saved.
+- `hmp-characters` `props` export: `equip(player, path, options)`, `clear(player, key)`, `list(player)` and
+  `keyed(player)` hold meshes on a player's body for other resources. Without a key a prop replaces the
+  keyless one, as `player.equipProp` always has. On ArcaneMP `1.16` or newer a prop can take a `key`, its
+  own socket, offset (with a per-axis scale) and up to 4 materials, so up to 6 props from different
+  systems are held together and none takes another's off. The server checks paths, keys, sockets,
+  offsets and materials the way the host does, and `equip` returns `false` for a seventh prop instead of
+  letting the client drop it. Props held through the API come off when the character unloads.
+  `"keyedProps": false` (or `HMP_CHARACTERS_KEYED_PROPS=false`) keeps the keyless prop only; an older host
+  gets the keyless prop without materials or a per-axis scale, and keyed calls return `false`.
 
 ### Changed
 
+- `hmp-loot` runs on ArcaneMP `1.16`, which removed `World.suppressLoot` and `World.lootSuppressed`. The
+  moonstones and foragables in `suppressGameLoot` go through `World.setLootPolicy`, as on HogwartsMP `1.11` or
+  newer. The host can no longer take the game's chests and coin pouches away, so `hmp-loot` gains a client
+  script that refuses them on `worldLootRequest`: they stay in the world, but offer no prompt and the interact
+  button does nothing on them. The server names the kinds to each client when its `hmp-loot` client starts,
+  and to every connected client once startup is done; the refusals end when the resource stops. On
+  HogwartsMP `1.15` or older `World.suppressLoot` still hides them as before. The configuration is unchanged,
+  and `status().suppressedGameLoot` counts refused chests and pouches as switched off.
+- `hmp-loot` `suppressGameLoot` takes a `coins` family for the game's loose Knut stacks. It is `false` by
+  default, so they stay collectable as before; `true` has the client refuse them on `worldLootRequest`
+  (ArcaneMP `1.16` or newer). `World.suppressLoot` never covered them, so on HogwartsMP `1.15` or older the
+  setting logs a warning and changes nothing. `HmpLootFamilies`, and so `status().suppressedGameLoot`, gain
+  `coins`.
+- `hmp-blips` sizes player blips with `Blips.setPlayerBlipScale` on ArcaneMP `1.16`, which deprecated
+  `setBlipScale`; an older host keeps `setBlipScale`. Markers and their `icon` and `label` are sent as before:
+  from `1.16` the game's Overland, castle and Hogsmeade maps show them with their labels. `/blips marker [ttl]
+  [label]` takes a label to check how it reads on the map.
 - On hosts that supply `accountId`, every player's `hmp-core` session is `verified`, so every player
   passes `hmp-admin`'s `requireVerifiedIdentity` gate and the role groups in `roleRules` take effect for
   them. A staff group set on an account made before then reaches its player again once the account is
@@ -168,6 +281,13 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 
 ### Fixed
 
+- `hmp-expeditions` puts a stage's ring on the floor the client traces under the stage's point. The
+  shape's `ground` drop finds nothing on a floor the client has not streamed in yet, which left the ring
+  in the air at the point's height when the next stage was far away; the client now traces again every
+  2 seconds until the floor loads. A host without `World.lineTrace` keeps the `ground` drop alone.
+- `hmp-inventory` reads an open screen's inventory once per player at a time. Each change to an open
+  inventory read it again from the database, three queries each, so a burst of changes ran that many
+  reads side by side; changes that land while a read runs now fold into one more read after it.
 - `hmp-banking` bounds a credit by the amount it adds. The guard compared the account's balance with the
   safe integer limit minus that same balance, so it ignored the amount: an account holding more than half
   the limit could receive nothing, and one holding less could be credited past it. A compensated transfer

@@ -169,5 +169,22 @@ void (async () => {
     assert.strictEqual(exportsSeen.get("status")().bootstrapEnabled, false);
     assert.strictEqual(exportsSeen.get("status")().activeNoclip, 0);
     assert.deepStrictEqual(sent, [{ id: 1, event: "hmp-admin:silence-mode", payload: JSON.stringify({ enabled: true }) }], "a start with silenceAtStart sends the mode to every ready session, and to nobody still joining");
+    assert.strictEqual(exportsSeen.get("status")().silenceMuting, false, "a host without Audio.setMutedEvents falls back to the clients");
+
+    // An ArcaneMP 1.16 host mutes the configured events on every client instead, and they are unmuted on stop.
+    let muted = ["other_resource_event"];
+    global.Audio = {
+        stopAll() {},
+        get mutedEvents() { return [...muted]; },
+        setMutedEvents(events) { muted = [...new Set(events.map((event) => event.toLowerCase()))]; return [...muted]; },
+    };
+    assert.strictEqual(exportsSeen.get("status")().silenceMuting, true);
+    await handlers.get("resourceStart")("hmp-admin");
+    assert.strictEqual(muted.length, 17, "the sixteen default events join the host's list");
+    assert.ok(muted.includes("amb_2d_hogwarts_lerp_location_loop_start"));
+    assert.strictEqual(sent.length, 1, "no client is asked to stop its sounds");
+    handlers.get("resourceStop")("hmp-admin");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.deepStrictEqual(muted, ["other_resource_event"]);
     console.log("hmp-admin bundle contract passed");
 })().catch((error) => { console.error(error); process.exitCode = 1; });

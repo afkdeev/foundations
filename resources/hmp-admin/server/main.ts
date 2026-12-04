@@ -6,9 +6,10 @@ import serviceModule = require("./service");
 import uiModule = require("./ui");
 import type { HmpCoreSession } from "../../hmp-core/types";
 import type { HmpAdminSilenceScope } from "../types";
-import type { Player } from "./internal";
+import type { AdminAudio, Player } from "./internal";
 
-declare const Audio: { stopAllSounds(): void };
+// stopAll and the muted events are ArcaneMP 1.16 or newer; stopAllSounds is the older name of stopAll.
+declare const Audio: (Partial<HogwartsMpServerAudioMuting> & { stopAll?(): void; stopAllSounds?(): void }) | undefined;
 
 const { loadConfig } = configModule;
 const { createPermissions } = permissionsModule;
@@ -32,8 +33,16 @@ const logger = Hmp.logger.create("hmp-admin");
 const config = loadConfig(Hmp);
 const repository = createRepository(database);
 const permissions = createPermissions({ core, config });
+const audio: AdminAudio = {
+    stopAll() {
+        if (typeof Audio === "undefined") throw new Error("this server build has no Audio builtin");
+        if (typeof Audio.stopAll === "function") Audio.stopAll();
+        else Audio.stopAllSounds!();
+    },
+    muting: () => typeof Audio !== "undefined" && typeof Audio.setMutedEvents === "function" ? Audio as HogwartsMpServerAudioMuting : null,
+};
 const admin = createAdminService({
-    repository, permissions, core, inventory, banking, characters, jobs, spells, world, audio: { stopAllSounds: () => Audio.stopAllSounds() }, config, logger, migrations,
+    repository, permissions, core, inventory, banking, characters, jobs, spells, world, audio, config, logger, migrations,
     listPlayers: () => PlayerManager.getAll(),
     getPlayer: (id) => PlayerManager.getById(id) || PlayerManager.getAll().find((player) => player.id === id) || null,
 });
@@ -72,7 +81,8 @@ if (config.command || config.silenceCommand) {
             try {
                 if (action === "on" || action === "off") {
                     const enabled = await admin.actions.environment.silenceMode(player, action === "on", args.slice(1).join(" "));
-                    reply(enabled ? `The game's ambience is stopped for every player, in each room they enter and for those who join or reconnect, until ${silence} off.` : `Silence mode is off, with no loading screen. The ambience comes back at each player's next load, or now with ${silence} restore [room|server].`);
+                    if (admin.status().silenceMuting) reply(enabled ? `The game's ambience is muted for every player, in every room and for those who join or reconnect, until ${silence} off.` : `Silence mode is off, with no loading screen: the ambience plays again. An area a player entered while it was muted stays quiet until their next load, or now with ${silence} restore [room|server].`);
+                    else reply(enabled ? `The game's ambience is stopped for every player, in each room they enter and for those who join or reconnect, until ${silence} off.` : `Silence mode is off, with no loading screen. The ambience comes back at each player's next load, or now with ${silence} restore [room|server].`);
                     return;
                 }
                 if (action === "restore") {
@@ -104,6 +114,7 @@ Events.on("resourceStart", async (name?: string) => {
     if (config.bootstrapSecret) logger.warn("Closed-test bootstrap access is enabled. Remove HMP_ADMIN_BOOTSTRAP_SECRET after verified staff identities are available.");
     if (config.allowUnsafeAssertedBans) logger.warn("Unsafe asserted-identity bans are enabled. This must not be used in production.");
     if (config.silenceAtStart) logger.info(`Silence mode is on from startup (silenceAtStart): the game's ambience stays off until ${config.silenceCommand ? `/${config.silenceCommand} off` : "it is turned off in the environment menu"}.`);
+    if (!admin.status().silenceMuting) logger.info(config.silenceEvents.length ? "This host has no Audio.setMutedEvents (ArcaneMP 1.16 or newer), so silence mode stops every sound on each client in each room it enters." : "silenceEvents is empty, so silence mode stops every sound on each client in each room it enters.");
     admin.syncSilenceMode();
     logger.info("Moderation, administration, recovery, and audit services ready");
 });

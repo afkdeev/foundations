@@ -12,6 +12,8 @@ export interface WorldStateConfig {
         /** Client reports accepted per player inside `windowMs`; a flood past it is dropped. */
         reportLimit: { limit: number; windowMs: number };
     };
+    /** House common-room entrances held through `World.setCommonRoomEntrance` (ArcaneMP 1.16). */
+    commonRooms: { enabled: boolean };
 }
 
 export type Database = Pick<HmpMySQL, "query" | "update" | "migrate"> & Partial<Pick<HmpMySQL, "ready">>;
@@ -41,7 +43,7 @@ export interface WorldStateDependencies<P extends HmpWorldStatePlayer> {
     now?: () => number;
 }
 
-export interface WorldStateService<P extends HmpWorldStatePlayer> extends HmpWorldStateServer<P> {
+export interface WorldStateService<P extends HmpWorldStatePlayer> extends Omit<HmpWorldStateServer<P>, "commonRooms"> {
     /** Runs migrations and loads the store once; later calls return the same promise. */
     ready(): Promise<void>;
     stop(): void;

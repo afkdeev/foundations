@@ -1,5 +1,6 @@
 import { getCatalogEntry, hasCatalogEntry, listCatalogEntries } from "../shared/catalog";
 import type {
+    HmpNpcCatalogEntry,
     HmpNpcFollowOptions,
     HmpNpcIdle,
     HmpNpcMoveEndReason,
@@ -279,7 +280,18 @@ export function createNpcsService(options: NpcsServiceOptions): NpcsService {
         },
     });
 
-    const catalog = Object.freeze({ get: getCatalogEntry, has: hasCatalogEntry, list: listCatalogEntries });
+    // A mod's enemies join the catalog only on a host whose NPC.create takes them; an older one keeps the verified catalog.
+    const modded = new Map<string, HmpNpcCatalogEntry>(
+        options.moddedEnemies ? (config.moddedEnemies || []).map((entry) => [entry.id, Object.freeze({ id: entry.id, label: entry.label, modded: true })]) : [],
+    );
+    const catalog = Object.freeze({
+        get: (id: string): HmpNpcCatalogEntry | null => {
+            const entry = modded.get(id);
+            return entry ? { ...entry } : getCatalogEntry(id);
+        },
+        has: (id: string): boolean => hasCatalogEntry(id) || modded.has(id),
+        list: (): HmpNpcCatalogEntry[] => [...listCatalogEntries(), ...[...modded.values()].map((entry) => ({ ...entry }))],
+    });
 
     return Object.freeze({
         catalog,
@@ -287,7 +299,7 @@ export function createNpcsService(options: NpcsServiceOptions): NpcsService {
             ensureReady();
             if (!input || typeof input !== "object") throw new TypeError("NPC spawn input must be an object");
             const resource = resourceName(input.resource);
-            if (typeof input.enemyId !== "string" || !hasCatalogEntry(input.enemyId)) {
+            if (typeof input.enemyId !== "string" || !catalog.has(input.enemyId)) {
                 throw new TypeError(`Unknown Framework enemy id '${String(input.enemyId)}'`);
             }
             if (managed.size >= config.maximumManagedNpcs) throw new Error("hmp-npcs managed NPC limit reached");
@@ -339,6 +351,7 @@ export function createNpcsService(options: NpcsServiceOptions): NpcsService {
                 managed: managed.size,
                 resources,
                 catalogSize: listCatalogEntries().length,
+                moddedEnemies: modded.size,
                 maximumManagedNpcs: config.maximumManagedNpcs,
                 maximumPerResource: config.maximumPerResource,
             };

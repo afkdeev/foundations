@@ -158,6 +158,34 @@ never a letter it guessed. `?dev=contest` on the bundled page previews it.
 
 Client resources receive the same export names and promise shapes through `Imports.get("hmp-ui")`. This is useful for presentation-only flows; authoritative decisions should originate on the server.
 
+## World text fonts
+
+`hmp-ui` registers the Arcanum fonts it already ships for the game's world text, so any resource can draw a
+server `TextLabel` in them. Each client registers them once, when the server says so:
+
+| Family | Font | Use |
+|---|---|---|
+| `arcanum-display` | Cinzel | Titles and short signs. Its `{b}` face is synthesized. |
+| `arcanum-body` | Spectral, with SemiBold as its `{b}` face | Reading text. |
+
+```js
+const UI = Imports.get("hmp-ui");
+
+TextLabel.create(x, y, z, "The Three Broomsticks", {
+    font: UI.fonts().display,
+    fontSize: 28,
+});
+```
+
+`fonts()` returns both family names, or `""` for both when `worldFonts` is off, which draws in the game's
+font. A label that names a family a client never registered also draws in the game's font, so labels stay
+readable on any host. Nothing changes on screen until a label asks for a family.
+
+`worldFonts` in `data/hmp-ui.json` (or `HMP_UI_WORLD_FONTS`) is on by default. Turned off, clients register
+nothing; a client that already registered them keeps them until it leaves, because the game has no way to
+drop a family. `Fonts` needs HogwartsMP `1.14` or newer; an older host registers nothing. The client's
+`status().worldFonts` lists the families it registered.
+
 ## Contract and safety
 
 - All rendered text is plain text, length-limited and control-character cleaned.
@@ -178,5 +206,6 @@ Client resources receive the same export names and promise shapes through `Impor
 - `contest(player?, contest | null)`
 - `close(player?, reason?)`
 - `status()`
+- `fonts()` (server): the world text font families, see [World text fonts](#world-text-fonts)
 
 Server exports take a player first. Client exports omit it.

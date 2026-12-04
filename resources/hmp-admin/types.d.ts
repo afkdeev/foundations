@@ -201,6 +201,13 @@ export interface HmpAdminStatus {
     bootstrapSessions: number;
     pendingTeleports: number;
     activeNoclip: number;
+    /** Whether silence mode is on. */
+    silenceMode: boolean;
+    /**
+     * True when silence mode mutes `silenceEvents` with the host's Audio.setMutedEvents (ArcaneMP 1.16 or newer);
+     * false when each client stops every sound in each room it enters instead.
+     */
+    silenceMuting: boolean;
     uptimeMs: number;
 }
 

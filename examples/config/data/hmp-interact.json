@@ -1,4 +1,7 @@
 {
   "command": "interact",
-  "enableCommands": true
+  "enableCommands": true,
+  "entityPrompts": true,
+  "entityScanMs": 250,
+  "swallowKey": true
 }

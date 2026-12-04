@@ -9,7 +9,18 @@ declare const NPC: NativeNpcs;
 const RESOURCE = "hmp-npcs";
 const Hmp = Imports.get<HmpLibServer>("hmp-lib");
 const logger = Hmp.logger.create(RESOURCE);
-const service = createNpcsService({ config: loadConfig(Hmp), native: NPC, emit: (eventName, payload) => { Events.emit(eventName, payload); } });
+const config = loadConfig(Hmp);
+/** True when the host's release, as ExecutionEnvironment.modVersion names it, is at least major.minor. */
+function hostAtLeast(version: unknown, major: number, minor: number): boolean {
+    const match = /^(\d+)\.(\d+)/.exec(String(version ?? "").trim());
+    if (!match) return false;
+    return Number(match[1]) > major || (Number(match[1]) === major && Number(match[2]) >= minor);
+}
+
+// NPC.create takes a mod's enemy class from ArcaneMP 1.16. The contract has no member to test for that, so the
+// host's own release decides; an unknown or older release keeps the verified catalog only.
+const moddedEnemies = typeof ExecutionEnvironment !== "undefined" && hostAtLeast(ExecutionEnvironment.modVersion, 1, 16);
+const service = createNpcsService({ config, native: NPC, moddedEnemies, emit: (eventName, payload) => { Events.emit(eventName, payload); } });
 
 Exports.register("catalog", service.catalog);
 Exports.register("spawn", service.spawn);
@@ -30,4 +41,8 @@ Events.on("resourceStop", (name?: string) => {
     else service.clear(name);
 });
 
-logger.info(`NPC service ready: ${service.status().catalogSize} verified enemy definitions`);
+const status = service.status();
+if (config.moddedEnemies?.length && !moddedEnemies) {
+    logger.warn(`moddedEnemies needs ArcaneMP 1.16 or newer; this host spawns only the verified catalog, leaving out ${config.moddedEnemies.length} modded enemies`);
+}
+logger.info(`NPC service ready: ${status.catalogSize} verified enemy definitions${status.moddedEnemies ? `, ${status.moddedEnemies} modded` : ""}`);

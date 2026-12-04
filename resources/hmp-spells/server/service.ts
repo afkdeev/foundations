@@ -1,5 +1,6 @@
 import catalogModule = require("../shared/catalog");
 import loadoutsModule = require("../shared/loadouts");
+import castingModule = require("./casting");
 import configModule = require("./config");
 import policyModule = require("./policy");
 import providersModule = require("../shared/providers");
@@ -10,6 +11,7 @@ const { createCatalog, resolveSpell } = catalogModule;
 const { cloneLoadoutAssignments, normalizeLoadoutAssignments, normalizeSlotSpellId } = loadoutsModule;
 const { normalizeProvider, resolveProvidedSpell } = providersModule;
 const { normalizeDefinition, normalizeRule } = configModule;
+const { createCastingLocks } = castingModule;
 const { evaluateRules, ALL_LOCKS } = policyModule;
 const METADATA_KEY = "hmp-spells:entitlements";
 const ASSIGNMENTS_METADATA_KEY = "hmp-spells:loadout-assignments";
@@ -38,6 +40,12 @@ function createSpellService<P extends HmpSpellPlayer>(dependencies: SpellDepende
     // A removed spell lives on in connected clients until they reconnect, so keep re-locking it.
     const retiredLocks = new Set<string>();
     let stopped = false;
+    // The client applies the server's word through the host's own casting and aim holds.
+    const casting = createCastingLocks<P>({
+        enabled: config.castingLock.enabled,
+        send: (player, state) => player.emit("hmp-spells:casting", JSON.stringify(state)),
+        now,
+    });
 
     function hostDefinitions(): HogwartsMpSpellDefinitionInfo[] {
         try { return host ? host.list() : []; }
@@ -146,6 +154,8 @@ function createSpellService<P extends HmpSpellPlayer>(dependencies: SpellDepende
             characterId: resolution.character?.id ?? null,
             assignments: resolution.assignments,
             providers: resolution.providers,
+            // The client listens for these spells' incantations only while the server does.
+            speech: config.speech.enabled,
         }));
         synced.add(Number(player.id));
         return resolution.policy;
@@ -412,7 +422,12 @@ function createSpellService<P extends HmpSpellPlayer>(dependencies: SpellDepende
             cancel: cancelLesson,
         }),
         acceptLessonResult,
-        forgetPlayer: (player: P) => { pendingLessons.delete(Number(player.id)); },
+        forgetPlayer: (player: P) => { pendingLessons.delete(Number(player.id)); casting.forget(player); },
+        syncCasting: casting.sync,
+        casting: Object.freeze({
+            enabled: casting.enabled, lock: casting.lock, unlock: casting.unlock, clear: casting.clear,
+            list: casting.list, isLocked: casting.isLocked, state: casting.state,
+        }),
         loadouts: Object.freeze({
             get: async (player: P) => (await read(player)).bonusLoadouts,
             set: setLoadouts,
@@ -421,11 +436,11 @@ function createSpellService<P extends HmpSpellPlayer>(dependencies: SpellDepende
             setAssignments,
             setSlot,
         }),
-        status: () => ({ state: stopped ? "stopped" as const : "ready" as const, catalogSize: catalog.list().length, configuredRules: config.rules.length, runtimeRules: runtimeRules.size, providers: runtimeProviders.size, definitions: definitionOwners.size, syncedPlayers: synced.size, uptimeMs: now() - startedAt }),
+        status: () => ({ state: stopped ? "stopped" as const : "ready" as const, catalogSize: catalog.list().length, configuredRules: config.rules.length, runtimeRules: runtimeRules.size, providers: runtimeProviders.size, definitions: definitionOwners.size, syncedPlayers: synced.size, castingLocks: casting.count(), uptimeMs: now() - startedAt }),
         stop: () => {
             stopped = true; synced.clear(); runtimeRules.clear(); runtimeProviders.clear();
             for (const entry of [...definitionOwners.values()]) dropDefinition(entry);
-            retiredLocks.clear(); pendingLessons.clear();
+            retiredLocks.clear(); pendingLessons.clear(); casting.stop();
         },
     });
 }

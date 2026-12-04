@@ -116,6 +116,18 @@ export interface HmpInteractionSeat {
     clip?: string;
     /** Floor-level point to stand up at, clear of a table; omitted, the player stands up in place. Within `radius`. */
     exit?: HmpInteractVector3;
+    /** `false` lets the seated player cast; by default spells and Protego are refused while seated (ArcaneMP 1.16 or newer). */
+    seated?: boolean;
+}
+
+/** The kinds of entity an interaction can follow, as the client's `Hud.showPromptOn` names them. */
+export type HmpInteractionEntityKind = "player" | "npc" | "beast" | "worldObject" | "character";
+
+/** A live, possibly moving entity an interaction follows instead of a fixed `position` (ArcaneMP 1.16 or newer). */
+export interface HmpInteractionEntity {
+    kind: HmpInteractionEntityKind;
+    /** The entity's network id: the server handle's `id` (`player.id`, `npc.id`, `beast.id`...). */
+    id: number;
 }
 
 export interface HmpInteractionDefinition<P = HmpInteractPlayer> {
@@ -124,12 +136,18 @@ export interface HmpInteractionDefinition<P = HmpInteractPlayer> {
     resource: string;
     label: string;
     description?: string;
-    position: HmpInteractVector3;
+    /** Fixed world position in centimetres. Required unless `entity` is set; never both. */
+    position?: HmpInteractVector3;
+    /**
+     * Follow a live entity instead of a fixed position: the prompt rides over its body and the server
+     * measures the radius from where the entity is when F is pressed. Not with `object`, `character` or `seat`.
+     */
+    entity?: HmpInteractionEntity;
     /** Server-side activation radius in centimetres. */
     radius?: number;
     /** Client prompt radius in centimetres; cannot exceed the activation radius. */
     promptDistance?: number;
-    /** Vertical prompt offset from position in centimetres. */
+    /** Vertical prompt offset in centimetres: from `position`, or above an `entity`'s origin (default 110). */
     promptOffsetZ?: number;
     priority?: number;
     virtualWorld?: number;
@@ -161,6 +179,17 @@ export interface HmpInteractionClientZone {
     priority: number;
     /** Activation radius, sent only to a player with the closed-test zone outlines on. */
     radius?: number;
+}
+
+/** A zone that follows an entity; the client shows it only while the server reports it within `promptDistance`. */
+export interface HmpInteractionClientEntityZone {
+    id: string;
+    label: string;
+    entity: HmpInteractionEntity;
+    promptDistance: number;
+    /** Height above the entity's origin. */
+    promptOffsetZ: number;
+    priority: number;
 }
 
 export interface HmpInteractStatus {

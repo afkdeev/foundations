@@ -56,6 +56,12 @@ function createBlipsClient(dependencies: ClientDependencies): HmpBlipsClient & {
     let warnedIcons = false;
     let stopped = false;
 
+    // ArcaneMP 1.16 renamed the player blip size; an older host has only the deprecated name.
+    function playerScale(scale: number): void {
+        if (typeof native.setPlayerBlipScale === "function") native.setPlayerBlipScale(scale);
+        else if (typeof native.setBlipScale === "function") native.setBlipScale(scale);
+    }
+
     function marker(payload: unknown): WireMarker | null {
         const value = objectPayload(payload);
         if (!value) return null;
@@ -127,7 +133,7 @@ function createBlipsClient(dependencies: ClientDependencies): HmpBlipsClient & {
         const colors = value.colors && typeof value.colors === "object" && !Array.isArray(value.colors) ? value.colors as Record<string, unknown> : {};
         native.setHouseTint(value.houseTint !== false);
         const scale = Number(value.scale);
-        native.setBlipScale(Number.isFinite(scale) && scale > 0 ? scale : 1);
+        playerScale(Number.isFinite(scale) && scale > 0 ? scale : 1);
         native.hideBaseIcon(value.hideBaseIcon === true);
         if (all) native.trackAllPlayers(true); else native.setTrackedPlayers(visible);
         tracksAll = all;
@@ -200,7 +206,7 @@ function createBlipsClient(dependencies: ClientDependencies): HmpBlipsClient & {
         coloredPlayers.clear();
         native.trackAllPlayers(true);
         native.setHouseTint(true);
-        native.setBlipScale(1);
+        playerScale(1);
         native.hideBaseIcon(false);
         tracksAll = true;
         stopped = true;

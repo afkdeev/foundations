@@ -74,7 +74,8 @@ test("builds searchable transmog choices with friendly labels and exact native i
     ]);
 });
 
-function setup(overrides: Partial<AdminConfig> = {}) {
+// host.muting: an ArcaneMP 1.16 host's Audio.setMutedEvents; left out, the host has none, as before 1.16.
+function setup(overrides: Partial<AdminConfig> = {}, host: { muting?: HogwartsMpServerAudioMuting | null } = {}) {
     let nextAudit = 1;
     let nextWarning = 1;
     let nextBan = 1;
@@ -199,6 +200,7 @@ function setup(overrides: Partial<AdminConfig> = {}) {
         protectedGroups: [],
         silenceAtStart: false,
         silenceCommand: "silence",
+        silenceEvents: ["amb_2d_hogwarts_lerp_location_loop_start", "large_hall_chatter_ambience"],
         ...overrides,
     };
     const permissions = createPermissions({ core: core as never, config });
@@ -289,7 +291,7 @@ function setup(overrides: Partial<AdminConfig> = {}) {
         jobs: { employment: { async hire(...args: unknown[]) { jobMutations.push(["hire", ...args]); return {}; }, async fire(...args: unknown[]) { jobMutations.push(["fire", ...args]); return {}; }, async setGrade(...args: unknown[]) { jobMutations.push(["grade", ...args]); return {}; } } } as never,
         spells: spells as never,
         world: world as never,
-        audio: { stopAllSounds() { audioMutations.push("stopAllSounds"); } },
+        audio: { stopAll() { audioMutations.push("stopAll"); }, muting: () => host.muting ?? null },
         config, logger: { debug: () => true, info: () => true, warn: () => true, error: () => true }, migrations: [],
         listPlayers: () => players, getPlayer: (id) => players.find((entry) => entry.id === id) || null,
     });
@@ -342,7 +344,7 @@ test("stops sounds for the players in the admin's room or on the whole server", 
     assert.deepStrictEqual(state.audioMutations, []);
 
     assert.deepStrictEqual(await state.service.actions.environment.silence(state.verifiedAdmin, "server"), { scope: "server", region: null, players: 4 });
-    assert.deepStrictEqual(state.audioMutations, ["stopAllSounds"]);
+    assert.deepStrictEqual(state.audioMutations, ["stopAll"]);
     assert.deepStrictEqual(silenced(), [1, 3]);
 
     assert.deepStrictEqual(state.audit.map((entry) => entry.action), ["environment.silence", "environment.silence"]);
@@ -482,6 +484,89 @@ test("sends silence mode to every ready session when hmp-admin starts again", ()
     const loud = setup();
     assert.strictEqual(loud.service.syncSilenceMode(), 0);
     assert.ok([1, 2, 3, 4].every((id) => !(loud.emitted.get(id) || []).some((entry) => entry.event === "hmp-admin:silence-mode")));
+});
+
+function fakeMutingHost(found: string[] = []) {
+    let list = [...found];
+    const calls: string[][] = [];
+    const muting: HogwartsMpServerAudioMuting = {
+        get mutedEvents() { return [...list]; },
+        setMutedEvents(events: string[]) {
+            const next = [...new Set(events.map((event) => event.toLowerCase()))];
+            if (next.length > 64) throw new RangeError("at most 64 muted events");
+            calls.push([...events]);
+            list = next;
+            return [...list];
+        },
+    };
+    return { muting, calls, list: () => [...list] };
+}
+
+test("mutes the configured events on an ArcaneMP 1.16 host and plays them again when turned off", async () => {
+    const host = fakeMutingHost(["other_resource_event"]);
+    const state = setup({}, host);
+    const clientMessages = () => [1, 2, 3, 4, 5].flatMap((id) => (state.emitted.get(id) || []).filter((entry) => entry.event.startsWith("hmp-admin:silence")));
+    assert.strictEqual(state.service.status().silenceMuting, true);
+
+    assert.strictEqual(await state.service.actions.environment.silenceMode(state.verifiedAdmin, true, "ceremony"), true);
+    assert.deepStrictEqual(host.list(), ["other_resource_event", "amb_2d_hogwarts_lerp_location_loop_start", "large_hall_chatter_ambience"], "another owner's muted events stay in the list");
+    assert.deepStrictEqual(clientMessages(), [], "the host mutes every client itself, so no client stops its sounds");
+    assert.strictEqual(await state.service.actions.environment.silenced(state.verifiedAdmin), true);
+    assert.deepStrictEqual(state.audit.at(-1)?.metadata, { previous: false, enabled: true, method: "mute", events: ["amb_2d_hogwarts_lerp_location_loop_start", "large_hall_chatter_ambience"] });
+
+    const late = state.connect(5, "Luna", 50);
+    assert.strictEqual(await state.service.onSessionReady({ player: late, playerId: 5, account: { id: 50 }, principal: { provider: "test", subject: "subject-50", trust: "verified" }, character: null } as never), false);
+    assert.deepStrictEqual(clientMessages(), [], "a joiner gets the muted list from the host");
+
+    await state.service.actions.environment.silenceMode(state.verifiedAdmin, true);
+    assert.strictEqual(host.calls.length, 1, "events already muted are not set again");
+    host.muting.setMutedEvents([...host.list(), "joined_later"]);
+    await assert.rejects(state.service.actions.environment.restoreAmbience(state.verifiedAdmin, "server"), (error: unknown) => (error as { code?: string }).code === "HMP_ADMIN_SILENCE_MODE_ON");
+
+    assert.strictEqual(await state.service.actions.environment.silenceMode(state.verifiedAdmin, false), false);
+    assert.deepStrictEqual(host.list(), ["other_resource_event", "joined_later"], "only the events silence mode added are unmuted");
+    assert.deepStrictEqual(clientMessages(), []);
+    assert.deepStrictEqual(state.audit.map((entry) => entry.action), ["environment.silence-mode.enable", "environment.silence-mode.enable", "environment.silence-mode.disable"]);
+
+    await state.service.actions.environment.silenceMode(state.verifiedAdmin, true);
+    await state.service.stop();
+    assert.deepStrictEqual(host.list(), ["other_resource_event", "joined_later"], "stopping hmp-admin unmutes what silence mode muted");
+});
+
+test("refuses silence mode when the host's muted list would pass its limit", async () => {
+    const host = fakeMutingHost(Array.from({ length: 63 }, (_, index) => `event_${index}`));
+    const state = setup({}, host);
+    await assert.rejects(state.service.actions.environment.silenceMode(state.verifiedAdmin, true), (error: unknown) => (error as { code?: string }).code === "HMP_ADMIN_SILENCE_EVENTS");
+    assert.strictEqual(state.service.status().silenceMode, false);
+    assert.strictEqual(host.list().length, 63);
+    assert.strictEqual(state.audit.at(-1)?.status, "failed");
+});
+
+test("mutes from startup with silenceAtStart, and falls back to the clients with no silenceEvents", async () => {
+    const host = fakeMutingHost();
+    const silent = setup({ silenceAtStart: true }, host);
+    assert.strictEqual(silent.service.syncSilenceMode(), 4);
+    assert.deepStrictEqual(host.list(), ["amb_2d_hogwarts_lerp_location_loop_start", "large_hall_chatter_ambience"]);
+    assert.ok([1, 2, 3, 4].every((id) => !(silent.emitted.get(id) || []).some((entry) => entry.event === "hmp-admin:silence-mode")));
+
+    const unlisted = setup({ silenceEvents: [] }, fakeMutingHost());
+    assert.strictEqual(unlisted.service.status().silenceMuting, false);
+    await unlisted.service.actions.environment.silenceMode(unlisted.verifiedAdmin, true);
+    assert.ok([1, 2, 3, 4].every((id) => (unlisted.emitted.get(id) || []).some((entry) => entry.event === "hmp-admin:silence-mode")), "with nothing to mute each client stops its sounds");
+    assert.deepStrictEqual(unlisted.audit.at(-1)?.metadata, { previous: false, enabled: true, method: "stopAll" });
+});
+
+test("loads the events silence mode mutes, lowercased and within the host's limit", () => {
+    const Hmp = (file: Record<string, unknown> = {}) => ({ config: { load: (_path: string, options: { defaults: Record<string, unknown> }) => ({ ...structuredClone(options.defaults), ...file }), env: { boolean: (_value: unknown, fallback: boolean) => fallback } } });
+    const defaults = loadConfig(Hmp() as never, { env: {} }).silenceEvents;
+    assert.strictEqual(defaults.length, 16);
+    assert.ok(defaults.includes("amb_2d_hogwarts_lerp_location_loop_start"));
+    assert.ok(defaults.every((event) => event === event.toLowerCase()));
+    assert.deepStrictEqual(loadConfig(Hmp({ silenceEvents: [" Amb_3D_Hogwarts_Portraits_Loop ", "amb_3d_hogwarts_portraits_loop"] }) as never, { env: {} }).silenceEvents, ["amb_3d_hogwarts_portraits_loop"]);
+    assert.deepStrictEqual(loadConfig(Hmp({ silenceEvents: [] }) as never, { env: {} }).silenceEvents, []);
+    assert.throws(() => loadConfig(Hmp({ silenceEvents: "Amb_3D_Hogwarts_Portraits_Loop" }) as never, { env: {} }), /silenceEvents must be an array/);
+    assert.throws(() => loadConfig(Hmp({ silenceEvents: ["ok", ""] }) as never, { env: {} }), /silenceEvents\[1\] must be a non-empty/);
+    assert.throws(() => loadConfig(Hmp({ silenceEvents: Array.from({ length: 65 }, (_, index) => `event_${index}`) }) as never, { env: {} }), /at most 64 events/);
 });
 
 test("names the silence command from the file or the environment, and an empty name turns it off", () => {

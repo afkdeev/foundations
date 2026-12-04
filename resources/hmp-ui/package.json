@@ -36,7 +36,8 @@
       "progress",
       "contest",
       "close",
-      "status"
+      "status",
+      "fonts"
     ],
     "resourceDependencies": [
       { "name": "hmp-lib", "version": "0.12.0" }

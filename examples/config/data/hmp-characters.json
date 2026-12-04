@@ -11,5 +11,8 @@
     { "itemId": "Face_005_Basic", "identified": true, "equipped": false }
   ],
   "title": "Choose Your Wizard",
-  "subtitle": "Every story begins with a name."
+  "subtitle": "Every story begins with a name.",
+  "cosmetics": true,
+  "cosmeticSlots": [],
+  "keyedProps": true
 }

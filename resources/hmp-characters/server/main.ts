@@ -1,12 +1,16 @@
 import configModule = require("./config");
 import charactersModule = require("./characters");
 import startingGearModule = require("./starting-gear");
+import cosmeticsModule = require("./cosmetics");
+import propsModule = require("./props");
 import type { HmpCoreSession } from "../../hmp-core/types";
 import type { CharacterConfirmInput, CharacterEventPayload, Player } from "./internal";
 
 const { loadConfig } = configModule;
 const { createCharacterFlow } = charactersModule;
 const { createStartingGearGrant } = startingGearModule;
+const { createCosmetics } = cosmeticsModule;
+const { createProps } = propsModule;
 
 const Hmp = Imports.get("hmp-lib");
 const core = Imports.get("hmp-core");
@@ -14,13 +18,24 @@ const inventory = Imports.get("hmp-inventory");
 const logger = Hmp.logger.create("hmp-characters");
 const config = loadConfig(Hmp);
 const flow = createCharacterFlow({ core, events: Events, logger, config, isTransmogAllowed: (characterId) => Character.isAllowed(characterId) });
+const cosmetics = createCosmetics({ core, logger, config });
+const props = createProps({ config });
 const startingGear = createStartingGearGrant(config.startingGear, inventory.native);
 const actions = Hmp.rateLimit.create<number>({ limit: 8, windowMs: 2000 });
 
 const ui = Object.freeze({ open: flow.open, close: flow.close });
 Exports.register("ui", ui);
-const appearance = Object.freeze({ getTransmog: flow.getTransmog, listTransmogs: flow.listTransmogs, setTransmog: flow.setTransmog, clearTransmog: flow.clearTransmog });
+const appearance = Object.freeze({
+    getTransmog: flow.getTransmog,
+    listTransmogs: flow.listTransmogs,
+    setTransmog: flow.setTransmog,
+    clearTransmog: flow.clearTransmog,
+    getCosmetics: cosmetics.get,
+    setCosmetic: cosmetics.set,
+    clearCosmetics: cosmetics.clear,
+});
 Exports.register("appearance", appearance);
+Exports.register("props", Object.freeze({ keyed: props.keyed, equip: props.equip, clear: props.clear, list: props.list }));
 
 function action(handler: (player: Player, payload: Record<string, unknown>) => unknown) {
     return (player: Player, payload: unknown) => {
@@ -34,7 +49,16 @@ Events.on("hmp:session:ready", (session: unknown) => {
     const value = session as HmpCoreSession<Player>;
     flow.onSessionReady(value).catch((error: unknown) => flow.notifyError(value.player, error));
 });
-Events.on("hmp:character:loading", (payload: unknown) => flow.applyAppearance(payload as CharacterEventPayload));
+Events.on("hmp:character:loading", async (payload: unknown) => {
+    await flow.applyAppearance(payload as CharacterEventPayload);
+    await cosmetics.apply(payload as CharacterEventPayload);
+});
+Events.on("hmp:character:unloading", (payload: unknown) => {
+    const player = (payload as CharacterEventPayload)?.session?.player;
+    if (!player) return;
+    cosmetics.release(player);
+    props.release(player);
+});
 Events.on("hmp:character:created", (payload: unknown) => startingGear.created(payload as CharacterEventPayload));
 Events.on("hmp:character:loaded", async (payload: unknown) => {
     const value = payload as CharacterEventPayload;
@@ -50,7 +74,11 @@ Events.on("playerAppearanceChanged", (player: unknown, look: HogwartsMpLook, rev
     flow.onAppearanceChanged(player as Player, look, revision).catch((error: unknown) => flow.notifyError(player as Player, error));
 });
 Events.on("worldReady", (player: unknown) => flow.onWorldReady(player as Player).catch((error: unknown) => flow.notifyError(player as Player, error)));
-Events.on("playerDisconnect", (player: unknown) => flow.disconnect(player as Player));
+Events.on("playerDisconnect", (player: unknown) => {
+    flow.disconnect(player as Player);
+    cosmetics.forget(player as Player);
+    props.forget(player as Player);
+});
 
 Events.on("loadingFinished", (player: unknown) => flow.onLoadingFinished(player as Player));
 Events.onClient("hmp-characters:select", action((player, payload) => flow.select(player, payload?.characterId)));

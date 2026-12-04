@@ -7,8 +7,35 @@ import type { HmpNpcDisposition, HmpNpcIdle } from "../types";
 assert.deepStrictEqual(normalizeConfig({ maximumManagedNpcs: 8, maximumPerResource: 4 }), {
     maximumManagedNpcs: 8,
     maximumPerResource: 4,
+    moddedEnemies: [],
 });
 assert.throws(() => normalizeConfig({ maximumManagedNpcs: 2, maximumPerResource: 3 }), /cannot exceed/);
+
+// A mod's enemies: plugin-rooted Blueprint class paths, as a bare path or { id, label }.
+const GHOUL = "/GhoulMod/Enemies/BP_Ghoul.BP_Ghoul_C";
+const WRAITH = "/Wraiths/BP_Wraith_Elder.BP_Wraith_Elder_C";
+const limits = { maximumManagedNpcs: 8, maximumPerResource: 4 };
+assert.deepStrictEqual(normalizeConfig({ ...limits, moddedEnemies: [GHOUL, { id: WRAITH, label: " Elder wraith " }] }).moddedEnemies, [
+    { id: GHOUL, label: "BP_Ghoul" },
+    { id: WRAITH, label: "Elder wraith" },
+]);
+for (const bad of [
+    "/Game/Pawn/NPC/BP_Troll.BP_Troll_C", // the game's own class, not a mod's
+    "/Script/Phoenix.Enemy_C",
+    "/GhoulMod/Enemies/BP_Ghoul.BP_Other_C", // object and asset names differ
+    "/GhoulMod/Enemies/BP_Ghoul.BP_Ghoul", // not a class
+    "GhoulMod/Enemies/BP_Ghoul.BP_Ghoul_C", // not rooted
+    "/GhoulMod/Enemies/../BP_Ghoul.BP_Ghoul_C",
+    "Goblin_Grunt",
+    42,
+]) {
+    assert.throws(() => normalizeConfig({ ...limits, moddedEnemies: [bad] }), /class path/, String(bad));
+}
+assert.throws(() => normalizeConfig({ ...limits, moddedEnemies: [GHOUL, { id: GHOUL }] }), /listed twice/);
+assert.throws(() => normalizeConfig({ ...limits, moddedEnemies: [{ id: GHOUL, label: "" }] }), /label/);
+assert.throws(() => normalizeConfig({ ...limits, moddedEnemies: [{ id: GHOUL, label: "a\nb" }] }), /label/);
+assert.throws(() => normalizeConfig({ ...limits, moddedEnemies: GHOUL }), /must be an array/);
+assert.throws(() => normalizeConfig({ ...limits, moddedEnemies: Array.from({ length: 129 }, (_, i) => `/M/BP_${i}.BP_${i}_C`) }), /at most 128/);
 
 let nextId = 1;
 const destroyed: number[] = [];
@@ -179,5 +206,34 @@ assert.strictEqual(older.movement.along(still.id, "patrols", route), false);
 assert.strictEqual(older.movement.follow(still.id, "patrols", leader), false);
 assert.strictEqual(older.movement.setIdle(still.id, "patrols", "wander"), false);
 assert.strictEqual(older.movement.get(still.id), null);
+
+// ArcaneMP 1.16: the configured modded enemies join the catalog and spawn by class path.
+const moddedConfig = { ...limits, moddedEnemies: normalizeConfig({ ...limits, moddedEnemies: [GHOUL, { id: WRAITH, label: "Elder wraith" }] }).moddedEnemies };
+const created: string[] = [];
+const recording = { create(enemyId: string, at: NativeNpcSpawnOptions | number) { created.push(enemyId); return native.create(enemyId, 0, 0, 0, typeof at === "object" ? at.disposition : undefined); } };
+const modding = createNpcsService({ config: moddedConfig, native: recording, moddedEnemies: true });
+assert.strictEqual(modding.catalog.has(GHOUL), true);
+assert.deepStrictEqual(modding.catalog.get(WRAITH), { id: WRAITH, label: "Elder wraith", modded: true });
+assert.strictEqual(modding.catalog.get("Wolf")?.modded, undefined, "the verified catalog is not marked");
+assert.strictEqual(modding.catalog.list().length, 41);
+assert.deepStrictEqual(modding.catalog.list().slice(-2).map((entry) => entry.id), [GHOUL, WRAITH]);
+modding.catalog.list()[39].label = "changed";
+assert.strictEqual(modding.catalog.get(GHOUL)?.label, "BP_Ghoul", "callers get copies");
+const ghoul = modding.spawn({ resource: "crypt", enemyId: GHOUL, position: { x: 0, y: 0, z: 0 }, maxHealth: 400 });
+assert.deepStrictEqual([ghoul.enemyId, ghoul.maxHealth, created], [GHOUL, 400, [GHOUL]]);
+assert.throws(() => modding.spawn({ resource: "crypt", enemyId: "/GhoulMod/Enemies/BP_Imp.BP_Imp_C", position: { x: 0, y: 0, z: 0 } }), /Unknown/, "only configured classes spawn");
+assert.deepStrictEqual([modding.status().catalogSize, modding.status().moddedEnemies], [39, 2]);
+
+// A host before ArcaneMP 1.16 keeps the verified catalog: the configured classes never reach NPC.create.
+created.length = 0;
+const before116 = createNpcsService({ config: moddedConfig, native: recording });
+assert.strictEqual(before116.catalog.has(GHOUL), false);
+assert.strictEqual(before116.catalog.get(GHOUL), null);
+assert.strictEqual(before116.catalog.list().length, 39);
+assert.throws(() => before116.spawn({ resource: "crypt", enemyId: GHOUL, position: { x: 0, y: 0, z: 0 } }), /Unknown/);
+assert.deepStrictEqual(created, []);
+assert.strictEqual(before116.status().moddedEnemies, 0);
+before116.spawn({ resource: "crypt", enemyId: "Wolf", position: { x: 0, y: 0, z: 0 } });
+assert.deepStrictEqual(created, ["Wolf"]);
 
 console.log("hmp-npcs tests passed");

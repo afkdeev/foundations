@@ -57,6 +57,19 @@ export interface AdminConfig extends Record<string, unknown> {
     noclip: AdminNoclipConfig;
     silenceAtStart: boolean;
     silenceCommand: string;
+    /**
+     * The game's Wwise events silence mode mutes on a host with Audio.setMutedEvents (ArcaneMP 1.16 or newer),
+     * lowercased and deduplicated, at most 64. Empty keeps the clients' Audio.stopAll on every host.
+     */
+    silenceEvents: string[];
+}
+
+/** The host's server Audio as /silence uses it; read when an action runs, so loading never depends on it. */
+export interface AdminAudio {
+    /** Audio.stopAll, or Audio.stopAllSounds on a host before ArcaneMP 1.16. */
+    stopAll(): void;
+    /** Audio.setMutedEvents and its read-back Audio.mutedEvents; null on a host without them (before ArcaneMP 1.16). */
+    muting(): HogwartsMpServerAudioMuting | null;
 }
 
 export interface AuditStart {

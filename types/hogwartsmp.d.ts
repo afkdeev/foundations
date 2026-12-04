@@ -302,6 +302,65 @@ declare global {
         unequip(slot: string, callback?: HogwartsMpGearCallback): number;
     }
 
+    /** Where a held prop sits against its socket: degrees, each held within 360, and cm, each held within 500. */
+    interface HogwartsMpPropOffset {
+        pitch?: number;
+        yaw?: number;
+        roll?: number;
+        x?: number;
+        y?: number;
+        z?: number;
+        /** One number, or `{ x, y, z }` per axis (a missing axis is 1); a negative axis mirrors. Each axis held to 0.01-100 in size. */
+        scale?: number | Partial<HogwartsMpVector3>;
+    }
+
+    /** How `equipProp` holds a mesh. */
+    interface HogwartsMpPropOptions {
+        /** The prop's slot: equipping under a key replaces only what that key held. Default "", the keyless prop; at most 32 characters. */
+        key?: string;
+        /** Body-mesh socket to attach at. Default "WandSocket". */
+        socket?: string;
+        offset?: HogwartsMpPropOffset;
+        /** A material per slot, by slot index 0-63 (at most 4): `{ 0: "/Game/.../MI_X.MI_X" }`. */
+        materials?: Record<number, string>;
+    }
+
+    /** A held prop, as `getProp` and `getProps` read it. */
+    interface HogwartsMpHeldProp {
+        /** "" for the keyless prop. */
+        key: string;
+        path: string;
+        socket: string;
+        /** `scale` is one number while every axis agrees. */
+        offset: { pitch: number; yaw: number; roll: number; x: number; y: number; z: number; scale: number | HogwartsMpVector3 };
+        materials: Record<number, string>;
+    }
+
+    /** A mesh `player.setCosmetic` attaches, held as `equipProp` holds a prop. */
+    interface HogwartsMpCosmeticMesh {
+        /** A StaticMesh or SkeletalMesh asset path. */
+        path: string;
+        /** Body-mesh socket or bone to attach at. Default "head", the body's head bone. */
+        socket?: string;
+        offset?: HogwartsMpPropOffset;
+        /** A material per slot, by slot index 0-63 (at most 4): `{ 0: "/Game/.../MI_X.MI_X" }`. */
+        materials?: Record<number, string>;
+    }
+
+    /** What `player.setCosmetic` puts in a cosmetic slot: the look of a GearID, or 1-4 meshes. */
+    type HogwartsMpCosmeticOptions =
+        | {
+            /** The GearID whose look is worn, whatever slot that gear belongs to. */
+            gear: string;
+            /** Other cosmetic slots that show nothing while this one is worn, at most 8. */
+            hides?: string[];
+        }
+        | {
+            meshes: HogwartsMpCosmeticMesh[];
+            /** Other cosmetic slots that show nothing while this one is worn, at most 8. */
+            hides?: string[];
+        };
+
     interface HogwartsMpPlayer {
         id: number;
         nickname: string;
@@ -335,6 +394,14 @@ declare global {
         setLook?(look: HogwartsMpLook | string, callback?: HogwartsMpAppearanceCallback): number;
         getTransmog?(): string;
         setTransmog?(transmog: string): void;
+        /** Fills a cosmetic slot with a GearID's look or 1-4 meshes on top of what they wear, on every client; null empties it. ArcaneMP 1.16 or newer. */
+        setCosmetic?(slot: string, cosmetic: HogwartsMpCosmeticOptions | null): void;
+        /** Attaches a mesh to a socket of this player's body, replacing the prop held under the same key; the key is ArcaneMP 1.16 or newer. */
+        equipProp?(path: string, options?: HogwartsMpPropOptions): void;
+        /** Takes the prop held under that key (omitted, the keyless prop) off this player's body; the key is ArcaneMP 1.16 or newer. */
+        clearProp?(key?: string): void;
+        /** Every prop this player holds, keyed or not, as their client last reported them. ArcaneMP 1.16 or newer. */
+        getProps?(): HogwartsMpHeldProp[];
         emit(eventName: string, payload?: unknown): void;
         teleport(x: number, y: number, z: number, options?: HogwartsMpTeleportOptions): number;
         /** Where this player's loads stand them, ahead of World.spawn: the connect load if set in playerConnect, then respawns without a position. null falls back to World.spawn. */
@@ -357,6 +424,8 @@ declare global {
         stopMoving?(owner?: string): boolean;
         moving?(): HogwartsMpPlayerMoving | null;
         location?(): HogwartsMpPlayerLocation | null;
+        /** Whether `viewer` sees this player: their setVisibleFor override, else setVisible. True for the player themselves. */
+        isVisibleFor?(viewer: HogwartsMpPlayer): boolean;
         setHealthRecovery?(on: boolean): void;
         /** Sets this player's health on their own client, which reports it back as usual; the game clamps it to their maximum. */
         setHealth?(amount: number | "max"): void;
@@ -428,6 +497,8 @@ declare global {
 
     interface HogwartsMpNpc {
         readonly id: number;
+        /** Where it stands now, in world cm. */
+        readonly position: HogwartsMpVector3;
         readonly enemyId: string;
         readonly disposition: "hostile" | "friendly" | undefined;
         readonly alive: boolean;
@@ -468,7 +539,10 @@ declare global {
 
     const NPC: {
         new(id: number): HogwartsMpNpc;
-        /** HogwartsMP 1.11 or newer; an older host throws a TypeError for it. */
+        /**
+         * HogwartsMP 1.11 or newer; an older host throws a TypeError for it. `enemyId` is a catalog id or a class path, a
+         * mod's own enemy class included from ArcaneMP 1.16.
+         */
         create(
             enemyId: string,
             options: { x: number; y: number; z: number; yaw?: number; disposition?: "hostile" | "friendly"; preferredOwnerId?: number },
@@ -484,6 +558,20 @@ declare global {
         ): HogwartsMpNpc | undefined;
     };
     const NPCManager: { getAll(): HogwartsMpNpc[] };
+    /** Server: what every live replicated entity shares, as its manager's `getAll()` lists it. */
+    interface HogwartsMpEntity {
+        /** Network id, stable for the entity's lifetime. */
+        readonly id: number;
+        /** World position in cm. */
+        readonly position: HogwartsMpVector3;
+        readonly virtualWorld: number;
+    }
+    /** Server: every live replicated beast. */
+    const BeastManager: { getAll(): HogwartsMpEntity[] };
+    /** Server: every live world-object entity. */
+    const WorldObjectManager: { getAll(): HogwartsMpEntity[] };
+    /** Server: every live character entity. */
+    const CharacterManager: { getAll(): HogwartsMpEntity[] };
 
     /** Server `World.hogwartsExpress`: the train every client draws at one spot; positions are a t from 0 to 1 or a stop id. */
     interface HogwartsMpHogwartsExpress {
@@ -503,6 +591,79 @@ declare global {
         despawn(): boolean;
         /** Where it is now; `target` and `seconds` only while it moves. */
         get(): { spawned: boolean; moving: boolean; departing: boolean; t: number; speed: number; target: number | null; seconds: number | null };
+    }
+
+    /** Who spawns a family of the Overland's moonstone deposits and foragables: each client's game, nobody, or the server (`LootSpots`). */
+    type HogwartsMpLootPolicy = "native" | "suppressed" | "server";
+
+    /**
+     * Server `World`'s loot policy (HogwartsMP `1.11` or newer). ArcaneMP `1.16` removed `World.suppressLoot` and
+     * `World.lootSuppressed`; the game's chests, coin pouches and Knuts are refused on each client through
+     * `worldLootRequest` instead.
+     */
+    interface HogwartsMpServerWorldLoot {
+        readonly lootPolicy: { moonstones: HogwartsMpLootPolicy; foragables: HogwartsMpLootPolicy };
+        /** Families left out keep their setting; false for a non-object or any other value, and nothing changes then. */
+        setLootPolicy(policy: { moonstones?: HogwartsMpLootPolicy; foragables?: HogwartsMpLootPolicy }): boolean;
+    }
+
+    /** Server `Audio`'s muted Wwise events (ArcaneMP `1.16` or newer). */
+    interface HogwartsMpServerAudioMuting {
+        /** The Wwise events every client refuses to play, lowercased. */
+        readonly mutedEvents: string[];
+        /**
+         * Replaces the whole list on every client, players who join later included; what the events are playing fades out,
+         * and unmuting plays it again. At most 64 distinct names: throws a TypeError for a non-array or an entry that is not a
+         * non-empty string, and a RangeError for more than 64, leaving the list as it was. Returns the list as applied,
+         * lowercased and deduplicated.
+         */
+        setMutedEvents(events: string[]): string[];
+    }
+
+    /** A house whose common-room entrance the server can hold. */
+    type HogwartsMpCommonRoomHouse = "Gryffindor" | "Hufflepuff" | "Ravenclaw" | "Slytherin";
+
+    /** A common-room entrance hold: "game" leaves it to its own trigger, which opens it for its own house. */
+    type HogwartsMpCommonRoomEntranceState = "game" | "open" | "closed";
+
+    /** Server `World`'s common-room entrances (ArcaneMP `1.16` or newer). */
+    interface HogwartsMpServerCommonRoomEntrances {
+        /** Each house's entrance as setCommonRoomEntrance holds it on every client; "game" by default. */
+        readonly commonRoomEntrances: Record<HogwartsMpCommonRoomHouse, HogwartsMpCommonRoomEntranceState>;
+        /**
+         * Holds a house's entrance open or closed on every client, with its own animation, sound and collision; a loaded
+         * entrance follows at once and one that streams in later comes in that way. While held, `player.commonRooms` does
+         * not open it; "closed" keeps out the house's own members and professors too. "game" hands it back to its trigger.
+         * False for an unknown house or state, or an unavailable server.
+         */
+        setCommonRoomEntrance(house: HogwartsMpCommonRoomHouse, state: HogwartsMpCommonRoomEntranceState): boolean;
+    }
+
+    /** A kind of Room of Requirement station: the potting table, the potion station or the enchanting loom. */
+    type HogwartsMpSanctuaryStationType = "planter" | "potionStation" | "loom";
+
+    /** Server `Sanctuary`'s native stations (ArcaneMP `1.16` or newer). */
+    interface HogwartsMpServerSanctuaryStations {
+        /**
+         * Whether the room's stations offer the game's own F prompt and menu; on by default. Off, no player gets them in
+         * any room, and the client's `objectInteracted` does not fire on them. Plots and benches from `Herbology.place`
+         * and `Brewing.place` keep theirs. `types` limits it to those kinds; every kind when left out.
+         */
+        setNativeStations(enabled: boolean, types?: HogwartsMpSanctuaryStationType[]): void;
+    }
+
+    /** Client: one of the game's own loot actors, as `worldLootRequest` asks about it (ArcaneMP `1.16` or newer). */
+    interface HogwartsMpWorldLootInfo {
+        /** A coin pouch ("Search Pouch") is `pouch`, a loose Knut stack `coins`, any other item pickup lying in the world `item`. */
+        kind: "chest" | "pouch" | "coins" | "foragable" | "moonstone" | "item";
+        /** The actor's name, stable while it stays loaded. */
+        actor: string;
+        class: string;
+        /** What a pickup grants ("Knuts" for coins); empty for chests and moonstones. */
+        item: string;
+        /** How many of `item` a pickup grants; 0 when unknown. */
+        count: number;
+        position: HogwartsMpVector3;
     }
 
     /** Client `Blips.waypoint()`: the local player's map waypoint in world cm; `target` is the map icon's beacon name, null on open ground. */
@@ -569,6 +730,11 @@ declare global {
         on(eventName: "playerSpellCast", listener: (player: HogwartsMpPlayer, spell: string, cast: HogwartsMpSpellCastInfo) => unknown): void;
         /** Client: a lesson this resource started ended. */
         on(eventName: "spellLearningFinished", listener: (result: HogwartsMpSpellLearningResult) => unknown): void;
+        /**
+         * Client (ArcaneMP `1.16` or newer): may this client collect one of the game's own loot actors? A handler returning
+         * false refuses it: no prompt, and the interact button does nothing on it. The answer holds until `WorldLoot.refresh()`.
+         */
+        on(eventName: "worldLootRequest", listener: (loot: HogwartsMpWorldLootInfo) => boolean | void): void;
         on<TArgs extends unknown[]>(eventName: string, listener: (...args: TArgs) => unknown): void;
         onClient<TArgs extends unknown[]>(eventName: string, listener: (player: HogwartsMpPlayer, ...args: TArgs) => unknown): void;
         emit(eventName: string, ...args: unknown[]): unknown;
@@ -768,6 +934,11 @@ declare global {
         result(): string;
         lastImage(maxBytes?: number): string;
     };
+    /** Client: the game's own world loot (ArcaneMP `1.16` or newer); see `worldLootRequest`. */
+    const WorldLoot: {
+        /** Raises `worldLootRequest` again for every loaded loot actor on the next frame. */
+        refresh(): void;
+    };
     const Exports: {
         register<T>(name: string, value: T): void;
     };
@@ -834,6 +1005,11 @@ declare global {
         lockControls(locked: boolean): void;
         areControlsLocked(): boolean;
         notify(message: string): void;
+        /**
+         * Takes a key the game uses away from it, so a `Key.bind` handler sees its presses and the game does not; one hold
+         * per resource and key, dropped when the resource stops and on disconnect. ArcaneMP `1.16` or newer.
+         */
+        setKeySwallowed?(key: string, swallowed: boolean): void;
     };
     const Key: {
         bind(key: string, state: "down" | "up" | "both", handler: (key: string, state: "down" | "up") => void): boolean;
@@ -845,6 +1021,12 @@ declare global {
     };
     const Hud: {
         showPrompt(key: string, label: string, x: number, y: number, z: number): void;
+        /**
+         * Shows the prompt over an entity's body and follows it every frame, replacing any prompt shown; it hides itself
+         * once the entity has no body here. `heightCm` is above the body's origin, 110 by default. False when this client
+         * has no body of that kind and id now. ArcaneMP `1.16` or newer.
+         */
+        showPromptOn?(entityKind: "player" | "npc" | "beast" | "worldObject" | "character", networkId: number, key: string, label: string, heightCm?: number): boolean;
         hidePrompt(): void;
     };
     interface HogwartsMpGearItem {
@@ -863,8 +1045,11 @@ declare global {
         clearVelocity(): boolean;
         /** Skips the next landing's fall damage and measures a fall from here, as the game does after a teleport past 1 m. */
         resetFall(): boolean;
-        /** Seats the player exactly on a floor-level point, held there with collision on until released; `false` while it cannot. */
-        anchor(at: { x: number; y: number; z: number; yaw?: number; camera?: boolean }): boolean;
+        /**
+         * Seats the player exactly on a floor-level point, held there with collision on until released; `false` while it cannot.
+         * `seated: true` also refuses the player's spells and Protego until the anchor ends (ArcaneMP `1.16` or newer).
+         */
+        anchor(at: { x: number; y: number; z: number; yaw?: number; camera?: boolean; seated?: boolean }): boolean;
         /** Ends an anchor, standing up at a floor-level `exit` or in place; `anchorReleased` follows. */
         releaseAnchor(exit?: { x: number; y: number; z: number; yaw?: number }): boolean;
         /** Plays an AnimSequence on the local body, replicated as state; `loop: false, hold: true` holds its last frame, `""` clears it. */
@@ -881,6 +1066,13 @@ declare global {
         isSprintEnabled(): boolean;
         /** As `setJumpEnabled`, for dodging: the roll, the combat dodge and the Swift dash. Absent before HogwartsMP 1.11. */
         setDodgeEnabled?(enabled: boolean): void;
+        /**
+         * As `setJumpEnabled`, for casting: the cast button and the spell buttons do nothing, wand drawn or stowed. Aim and
+         * Protego have locks of their own. ArcaneMP `1.16` or newer.
+         */
+        setCastingEnabled?(enabled: boolean): void;
+        /** As `setJumpEnabled`, for aim mode: the aim button does nothing and an aim already up ends. ArcaneMP `1.16` or newer. */
+        setAimEnabled?(enabled: boolean): void;
         getRotation(): { pitch: number; yaw: number; roll: number } | null;
         getControlRotation(): { pitch: number; yaw: number; roll: number } | null;
         /** Equippable gear slots from the game's GearSlotTypes table; empty until the GearManager is up. */
@@ -953,12 +1145,6 @@ declare global {
         canHoldWand?(characterId: string): boolean;
     };
     const Creator: {
-        /** @deprecated Use the headless session API with a resource-owned UI. */
-        open(): void;
-        /** @deprecated Use `commit` or `cancel` and hide the resource-owned UI. */
-        close(): void;
-        /** @deprecated Use `isActive` and `getCapabilities`. */
-        isOpen(): boolean;
         getCapabilities(): HogwartsMpCreatorCapabilities;
         begin(options?: { preserveCurrent?: boolean }): boolean;
         commit(): boolean;
@@ -1025,6 +1211,11 @@ declare global {
         fade(options: { from: number; to: number; duration: number; hold: boolean; fadeAudio: boolean }): void;
         stopFade(): void;
     };
+    /** Client: font families world text (a TextLabel's `font`) draws in, from TTF or OTF files a resource ships. HogwartsMP 1.14 or newer. */
+    const Fonts: {
+        /** Names a family after files inside this resource; throws for a missing, WOFF/WOFF2 or non-font file. */
+        register(family: string, faces: string | { regular: string; bold?: string; italic?: string; boldItalic?: string }): void;
+    };
     /** What server `Spells.define` takes: a missing stat or part keeps the base spell's, an unknown key throws. */
     interface HogwartsMpSpellDefinitionInput {
         id: string;
@@ -1036,10 +1227,20 @@ declare global {
         stats?: Partial<Record<"damage" | "objectDamage" | "cooldown" | "range" | "projectileSpeed" | "projectileGravity" | "duration" | "playerDuration" | "chargeTime" | "impulse", number>>;
         parts?: Partial<Record<"projectile" | "onHit" | "cast" | "muzzle", string>>;
     }
+    /** A cast's target, client-reported like aimYaw: the entity's kind and network id, or a point no entity owns. */
+    interface HogwartsMpSpellCastTarget {
+        readonly kind: "player" | "npc" | "worldObject" | "beast" | "character" | "point";
+        /** null for a point. */
+        readonly id: number | null;
+        /** The entity's position as the server holds it, or the reported point. */
+        readonly point: HogwartsMpVector3;
+    }
     /** Where a defined spell's cast was aimed: camera yaw in degrees, and the wand tip (the caster's position past 5 m). */
     interface HogwartsMpSpellCastInfo {
         readonly aimYaw: number;
         readonly wand: HogwartsMpVector3;
+        /** ArcaneMP `1.16` or newer: what the game aimed at; null for nothing, or one the host dropped (unknown, or past 80 m). */
+        readonly target?: HogwartsMpSpellCastTarget | null;
     }
     /** A defined spell as the server holds it; `lock` is `Spell_<id>`, `base` and parts in the game's spelling. */
     interface HogwartsMpSpellDefinitionInfo extends Required<Pick<HogwartsMpSpellDefinitionInput, "id" | "base" | "name" | "description" | "stats" | "parts">> {
@@ -1067,6 +1268,19 @@ declare global {
         readonly status: "completed" | "cancelled" | "failed";
         readonly reason: string | null;
     }
+    /**
+     * Client (ArcaneMP `1.16` or newer): spoken incantations from a fixed list, heard on the voice chat's microphone.
+     * Nothing is cast; the `incantation` event names an id this resource listens for, and is the client's claim.
+     */
+    const Speech: {
+        /** Replaces this resource's list; throws a TypeError for an id `incantations()` does not list. */
+        listen(ids: string[]): void;
+        stop(): void;
+        /** The speech model is installed and loaded, and the voice chat microphone is open. */
+        isAvailable(): boolean;
+        /** Every id this client can hear: the spell's gameplay name, as `Spells.loadout()` names it. */
+        incantations(): string[];
+    };
     /** Client: the game's spell lesson, run on this client only; it grants nothing. */
     const SpellLearning: {
         /** A stock lesson or an id this resource defined; one lesson runs client-wide, and a refusal says why. */

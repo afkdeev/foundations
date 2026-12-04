@@ -1,12 +1,25 @@
 import type { HmpCore } from "../../hmp-core/types";
 import type { HmpInventory } from "../../hmp-inventory/types";
 import type { HmpUiServer } from "../../hmp-ui/types";
-import type { HmpInteractPlayer, HmpInteractServer, HmpInteractionCharacterProp, HmpInteractionDefinition } from "../types";
+import type {
+    HmpInteractPlayer,
+    HmpInteractServer,
+    HmpInteractionCharacterProp,
+    HmpInteractionDefinition,
+    HmpInteractionEntityKind,
+    HmpInteractVector3,
+} from "../types";
 
 export interface InteractConfig {
     /** Registers the closed-test command that toggles a player's zone outlines. */
     enableCommands: boolean;
     command: string;
+    /** Interactions that follow a moving entity; off, they register but never prompt or run. */
+    entityPrompts: boolean;
+    /** How often the server measures each player against the entities they can interact with, 100-2000 ms. */
+    entityScanMs: number;
+    /** Takes F from the game while a prompt of this resource offers it (ArcaneMP 1.16 or newer). */
+    swallowKey: boolean;
 }
 
 export interface InteractLogger {
@@ -61,6 +74,16 @@ export interface InteractCharacters {
     canHoldWand?(characterId: string): boolean;
 }
 
+/** Where a live entity is now, from the host's entity managers; null once it is gone. */
+export interface InteractEntities {
+    resolve(kind: HmpInteractionEntityKind, id: number): { position: HmpInteractVector3; virtualWorld?: number } | null;
+}
+
+export interface InteractTimers {
+    setInterval(handler: () => void, milliseconds: number): unknown;
+    clearInterval(timer: unknown): void;
+}
+
 export interface InteractDependencies<P extends HmpInteractPlayer> {
     core: HmpCore<P>;
     inventory: HmpInventory<P>;
@@ -69,6 +92,15 @@ export interface InteractDependencies<P extends HmpInteractPlayer> {
     events: InteractEvents;
     worldObjects?: InteractWorldObjects;
     characters?: InteractCharacters;
+    /** Resolves the entities moving interactions follow; without it they never prompt or run. */
+    entities?: InteractEntities;
+    /** Off, moving interactions register but stay inert. Default on. */
+    entityPrompts?: boolean;
+    /** Default 250 ms. */
+    entityScanMs?: number;
+    timers?: InteractTimers;
+    /** Default on: each client takes F from the game while one of these prompts offers it. */
+    swallowKey?: boolean;
     logger: InteractLogger;
     now?: () => number;
 }
@@ -80,6 +112,8 @@ export interface InteractService<P extends HmpInteractPlayer> extends HmpInterac
     stand(player: P, id: string): boolean;
     /** Outlines each zone in the player's snapshot on their screen, or stops; toggles when `enabled` is omitted. */
     setOutlines(player: P, enabled?: boolean): boolean;
+    /** Tells each player which moving interactions are within their prompt distance now; the entity timer runs it. */
+    scanEntities(): number;
     stop(): number;
 }
 

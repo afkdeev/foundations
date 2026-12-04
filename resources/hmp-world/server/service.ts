@@ -6,16 +6,20 @@ import type {
     HmpWorldPlayer,
     HmpWorldPolicy,
     HmpWorldPolicyPatch,
+    HmpWorldSanctuaryStations,
     HmpWorldSeason,
 } from "../types";
-import { SEASONS, type WorldServiceOptions } from "./internal";
+import { SANCTUARY_STATIONS, SEASONS, type WorldServiceOptions } from "./internal";
 
-const { population: normalizePopulation } = configModule;
+const { population: normalizePopulation, sanctuaryStations: normalizeSanctuaryStations } = configModule;
 
 type PlayerPolicy = Pick<HmpWorldPolicy, "fastTravel" | "keepHealthOnTravel">;
 
 // What a connection starts with on the host.
 const PLAYER_DEFAULTS: Readonly<PlayerPolicy> = Object.freeze({ fastTravel: true, keepHealthOnTravel: false });
+
+// What every Room of Requirement starts with on the host: the game's own station prompts.
+const STATION_DEFAULTS: Readonly<HmpWorldSanctuaryStations> = Object.freeze({ planter: true, potionStation: true, loom: true });
 
 interface WorldService<P extends HmpWorldPlayer> extends HmpWorld<P> {
     stop(): void;
@@ -35,7 +39,11 @@ function cloneEnvironment(value: HmpWorldEnvironmentConfig): HmpWorldEnvironment
 
 function clonePolicy(value: HmpWorldPolicy): HmpWorldPolicy {
     const { density, exclusions } = value.population;
-    return { ...value, population: { density, exclusions: { names: [...exclusions.names], types: [...exclusions.types] } } };
+    return {
+        ...value,
+        population: { density, exclusions: { names: [...exclusions.names], types: [...exclusions.types] } },
+        sanctuaryStations: { ...value.sanctuaryStations },
+    };
 }
 
 function numericSeason(value: HmpWorldSeason): 0 | 1 | 2 | 3 {
@@ -50,11 +58,17 @@ function normalizePolicyPatch(current: HmpWorldPolicy, patch: HmpWorldPolicyPatc
     if (patch.encounters !== undefined && patch.encounters !== "suppressed" && patch.encounters !== "server") {
         throw new TypeError('world policy encounters must be "suppressed" or "server"');
     }
-    return { ...current, ...patch, population: normalizePopulation(patch.population, "world policy population", current.population) };
+    return {
+        ...current,
+        ...patch,
+        population: normalizePopulation(patch.population, "world policy population", current.population),
+        sanctuaryStations: normalizeSanctuaryStations(patch.sanctuaryStations, "world policy sanctuaryStations", current.sanctuaryStations),
+    };
 }
 
 function createWorldService<P extends HmpWorldPlayer>(options: WorldServiceOptions<P>): WorldService<P> {
     const { config, native, events, players } = options;
+    const sanctuary = options.sanctuary && typeof options.sanctuary.setNativeStations === "function" ? options.sanctuary : null;
     const now = options.now || Date.now;
     const startedAt = now();
     const baselineEnvironment = Object.freeze(cloneEnvironment(config.environment));
@@ -105,6 +119,16 @@ function createWorldService<P extends HmpWorldPlayer>(options: WorldServiceOptio
         if (!native.setPlayerCollision(value.playerCollision)) throw new Error("Framework rejected the player collision policy");
     }
 
+    // The host holds the stations for every room and client, late joiners included, so only the kinds that change are
+    // sent. A host without Sanctuary.setNativeStations keeps the game's own prompts.
+    function applySanctuaryStations(next: HmpWorldSanctuaryStations, previous: HmpWorldSanctuaryStations): void {
+        if (!sanctuary) return;
+        for (const enabled of [false, true]) {
+            const kinds = SANCTUARY_STATIONS.filter((kind) => next[kind] === enabled && previous[kind] !== enabled);
+            if (kinds.length) sanctuary.setNativeStations(enabled, kinds);
+        }
+    }
+
     // The host holds these per connection, so a player is sent only what differs from what they have. A host
     // without the setter leaves them at its default.
     function applyPlayerPolicy(player: P, next: PlayerPolicy, previous: PlayerPolicy): void {
@@ -119,6 +143,7 @@ function createWorldService<P extends HmpWorldPlayer>(options: WorldServiceOptio
     function commitPolicy(next: HmpWorldPolicy): Readonly<HmpWorldPolicy> {
         if (next.encounters !== currentPolicy.encounters) applyEncounterPolicy(next);
         if (next.playerCollision !== currentPolicy.playerCollision) applyPlayerCollision(next);
+        applySanctuaryStations(next.sanctuaryStations, currentPolicy.sanctuaryStations);
         for (const player of players()) applyPlayerPolicy(player, next, currentPolicy);
         currentPolicy = Object.freeze(next);
         sync();
@@ -172,6 +197,7 @@ function createWorldService<P extends HmpWorldPlayer>(options: WorldServiceOptio
     applyEnvironment();
     applyEncounterPolicy(currentPolicy);
     applyPlayerCollision(currentPolicy);
+    applySanctuaryStations(currentPolicy.sanctuaryStations, STATION_DEFAULTS);
     for (const player of players()) applyPlayerPolicy(player, currentPolicy, PLAYER_DEFAULTS);
 
     return Object.freeze({
@@ -184,6 +210,8 @@ function createWorldService<P extends HmpWorldPlayer>(options: WorldServiceOptio
             readyClients.clear();
             // A new connection starts at the host's defaults, so those online get theirs back too.
             for (const player of players()) applyPlayerPolicy(player, PLAYER_DEFAULTS, currentPolicy);
+            // The stations hmp-world took off go back to the game's own.
+            applySanctuaryStations(STATION_DEFAULTS, currentPolicy.sanctuaryStations);
         },
         clientReady(player: P) {
             ensureReady();

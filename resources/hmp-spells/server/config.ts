@@ -112,6 +112,10 @@ function loadConfig(Hmp: HmpLibServer<HmpSpellPlayer>, options: { env?: NodeJS.P
         definitions: [],
         lessons: [],
         maxCastReportsPerSecond: 12,
+        fizzleRefusedCasts: true,
+        castingLock: { enabled: true, aim: true, whileDowned: false, whileHeldBy: [] },
+        castTargets: { enabled: false, maxDistance: 8000, rangeSlack: 500 },
+        speech: { enabled: false, cast: true, maxPerSecond: 2 },
     };
     const loaded = Hmp.config.load<SpellConfig & Record<string, unknown>>(env.HMP_SPELLS_CONFIG || "data/hmp-spells.json", {
         cwd: options.cwd || process.cwd(), defaults: defaults as SpellConfig & Record<string, unknown>,
@@ -133,6 +137,27 @@ function loadConfig(Hmp: HmpLibServer<HmpSpellPlayer>, options: { env?: NodeJS.P
         minimumGrade: Number.isSafeInteger(Number(entry?.minimumGrade)) ? Number(entry.minimumGrade) : 0,
     }));
     const maxCastReportsPerSecond = Math.max(1, Math.min(60, Math.floor(Number(loaded.maxCastReportsPerSecond) || 12)));
+    const lock = loaded.castingLock && typeof loaded.castingLock === "object" ? loaded.castingLock : defaults.castingLock;
+    if (!Array.isArray(lock.whileHeldBy)) throw new TypeError("hmp-spells castingLock.whileHeldBy must be an array");
+    const castingLock = {
+        enabled: lock.enabled !== false,
+        aim: lock.aim !== false,
+        whileDowned: lock.whileDowned === true,
+        whileHeldBy: [...new Set(lock.whileHeldBy.map((owner, index) => cleanId(owner, `castingLock.whileHeldBy[${index}]`)))],
+    };
+    const targets = loaded.castTargets && typeof loaded.castTargets === "object" ? loaded.castTargets : defaults.castTargets;
+    const distance = (value: unknown, fallback: number) => Number.isFinite(Number(value)) && Number(value) >= 0 ? Math.min(100000, Number(value)) : fallback;
+    const castTargets = {
+        enabled: targets.enabled === true,
+        maxDistance: distance(targets.maxDistance, 8000),
+        rangeSlack: distance(targets.rangeSlack, 500),
+    };
+    const spoken = loaded.speech && typeof loaded.speech === "object" ? loaded.speech : defaults.speech;
+    const speech = {
+        enabled: spoken.enabled === true,
+        cast: spoken.cast !== false,
+        maxPerSecond: Math.max(1, Math.min(10, Math.floor(Number(spoken.maxPerSecond) || 2))),
+    };
     // config.load replaces arrays wholesale, so an owner stating `rules` drops the baseline entirely.
     // Restore it rather than exempt it: a rule of the same id replaces it, and any deny at priority
     // 900 or stronger still beats it, so denying Protego for a wandless minigame keeps working.
@@ -146,6 +171,10 @@ function loadConfig(Hmp: HmpLibServer<HmpSpellPlayer>, options: { env?: NodeJS.P
         definitions,
         lessons,
         maxCastReportsPerSecond,
+        fizzleRefusedCasts: loaded.fizzleRefusedCasts !== false,
+        castingLock,
+        castTargets,
+        speech,
     };
 }
 

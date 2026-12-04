@@ -185,6 +185,22 @@ async function run(): Promise<void> {
     client.stop();
     assert.strictEqual(client.status().state, "stopped");
     assert.strictEqual(client.reportWaypoint({ x: 1, y: 2, z: 3, target: null }), false);
+    // A host before ArcaneMP 1.16 has only setBlipScale, which sizes player blips and is reset on stop.
+    assert.deepStrictEqual(nativeCalls.filter((call) => call.name === "scale").map((call) => call.args), [[1.2], [1], [1]]);
+
+    // ArcaneMP 1.16 sizes them with setPlayerBlipScale and the deprecated name is left alone.
+    const scaleCalls: Array<[string, number]> = [];
+    const current = createBlipsClient({
+        native: {
+            ...noNative,
+            setPlayerBlipScale: (value: number) => { scaleCalls.push(["player", value]); },
+            setBlipScale: (value: number) => { scaleCalls.push(["deprecated", value]); },
+        },
+        logger: { info() {}, warn() {} },
+    });
+    current.setPlayers({ all: true, visible: [], colors: {}, scale: 0.8 });
+    current.stop();
+    assert.deepStrictEqual(scaleCalls, [["player", 0.8], ["player", 1]]);
     service.stop();
 }
 

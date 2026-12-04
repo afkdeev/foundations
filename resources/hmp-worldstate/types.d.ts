@@ -76,6 +76,24 @@ export interface HmpBreakablesApi<P = HmpWorldStatePlayer> {
     clear(options?: HmpWorldStateWriteOptions<P>): Promise<number>;
 }
 
+export type HmpCommonRoomHouse = "Gryffindor" | "Hufflepuff" | "Ravenclaw" | "Slytherin";
+
+/** "game" leaves the entrance to its own trigger (it opens for its own house); "open" and "closed" hold it for everyone. */
+export type HmpCommonRoomEntrance = "game" | "open" | "closed";
+
+export interface HmpCommonRoomsApi<P = HmpWorldStatePlayer> {
+    /** True on ArcaneMP 1.16 or newer with `commonRooms.enabled`; otherwise every entrance stays the game's. */
+    available(): boolean;
+    /** The stored hold for a house in any case; "game" when none. Throws for an unknown house. */
+    get(house: string): HmpCommonRoomEntrance;
+    list(): Record<HmpCommonRoomHouse, HmpCommonRoomEntrance>;
+    /**
+     * Persists the hold and applies it on every client, joiners included. "game" removes the row. Resolves false when
+     * nothing changed or `available()` is false; rejects for an unknown house or state.
+     */
+    set(house: string, state: HmpCommonRoomEntrance, options?: HmpWorldStateWriteOptions<P>): Promise<boolean>;
+}
+
 export interface HmpWorldStateStatus {
     state: "starting" | "ready" | "degraded" | "stopped";
     systems: string[];
@@ -89,6 +107,7 @@ export interface HmpWorldStateServer<P = HmpWorldStatePlayer> {
     state: HmpWorldStateApi<P>;
     systems: HmpWorldStateSystemsApi;
     breakables: HmpBreakablesApi<P>;
+    commonRooms: HmpCommonRoomsApi<P>;
     status(): HmpWorldStateStatus;
 }
 

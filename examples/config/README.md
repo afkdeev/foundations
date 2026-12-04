@@ -5,11 +5,13 @@ used to launch `HogwartsMPServer.exe` on Windows or `HogwartsMPServer` on Linux.
 these are safe starting values, not production secrets. See the top-level `INSTALL.md` and
 `DATABASE.md` for the complete setup procedure.
 
-Configuration files are provided for resources with file-backed settings. `hmp-lib`, `hmp-ui`,
-`hmp-banking`, and `hmp-jobs` use built-in defaults and registration APIs; server-specific banks,
+Configuration files are provided for resources with file-backed settings. `hmp-lib`, `hmp-banking`,
+and `hmp-jobs` use built-in defaults and registration APIs; server-specific banks,
 jobs, and interactions belong in a separate gameplay resource.
 `hmp-interact` includes only its opt-in `/interact outlines` closed-test command, which rings the
 interaction zones around the caller on their own screen; interactions themselves register from code.
+Prompts that follow a moving entity (`entityPrompts`) and taking F from the game while a prompt shows
+(`swallowKey`) are on; both need ArcaneMP `1.16` or newer.
 `hmp-shops` includes a data-declared shop list (an example potion vendor with a stationary character
 body and limited stock); shops needing handlers or predicates still register from a gameplay resource.
 `hmp-business` includes price bounds, the house-cut policy, the `/business` admin groups, and a
@@ -19,20 +21,26 @@ data-declared Pippin's business that comes alive once a gameplay resource regist
 holds no gates (`heldGates`) and leaves portcullises on each client's clock (`gateSchedule: "local"`).
 `hmp-world` includes the baseline weather, clock, date, season, mount-boundary, ambient-population,
 crowd density and exclusion, native-encounter, player-collision, fast-travel, travel-health, and
-jump/sprint policy applied to every client.
+jump/sprint policy applied to every client, and leaves the Room of Requirement's stations to the game
+(`sanctuaryStations`, ArcaneMP `1.16` or newer).
 `hmp-express` includes the game's own Hogwarts Express timetable with a two-minute stop at Hogsmeade station.
-`hmp-worldstate` includes the `/worldstate` admin groups and the repairable-object report limit.
+`hmp-worldstate` includes the `/worldstate` admin groups, the repairable-object report limit, and the
+common-room entrance holds (`commonRooms`, ArcaneMP `1.16` or newer).
 `hmp-loot` includes two example lootables in a Hogwarts courtyard, switches the game's own chests and coin
 pouches off, and runs its moonstones and foragables as shared server loot spots that restock after the
 game's own three in-game days. The spots need HogwartsMP `1.11` or newer for `World.setLootPolicy`; an
 older host switches them off instead, with a warning.
 `hmp-beasts` includes the `/beasts` menu command and the release policy: released beasts come back into the
 world, not catchable again.
-`hmp-npcs` includes total and per-resource limits for NPCs managed through the Foundation service.
+`hmp-npcs` includes total and per-resource limits for NPCs managed through the Foundation service, and an
+empty `moddedEnemies` list (a mod's enemy classes `spawn` may take, ArcaneMP `1.16` or newer).
 `hmp-emotes` includes one for curated aliases, editor groups, the `allowAll` catalog policy, renderer selection,
 and the player activities offered (kite, fireworks and the rest; not `hmp-activities` lobbies).
 `hmp-audio` includes one for Wwise aliases, positional range, handle limits, closed-test commands, and the
 game's own dialogue, left to the host (`dialogue: {}`).
+`hmp-ui` includes `worldFonts`, which registers the Arcanum fonts for world text on every client.
+`hmp-characters` keeps cosmetics (`cosmetics`, any slot name) and keyed props (`keyedProps`) on; both need
+ArcaneMP `1.16` or newer.
 `hmp-blips` includes one for marker lifetimes, player visibility, native tint/scale, the game's own map icons
 (`nativeIcons`, nothing hidden), and private probes.
 `hmp-spells` includes a closed-testing starter kit, group rules, admin commands, cast-report limits, and
@@ -40,6 +48,12 @@ one server-defined spell, Firestorm, which stays locked until granted (`/spells 
 needs HogwartsMP `1.10` or newer for `Spells.define`; an older host skips it with a warning. Its lesson,
 `FirestormLesson`, grants it once completed (`/spells teach me FirestormLesson`) and needs HogwartsMP
 `1.10` or newer for `SpellLearning.define`; on an older host it fails as unsupported and grants nothing.
+Its `castingLock` locks nothing by itself (`whileDowned` off, no `whileHeldBy` owners) until a resource
+asks through `casting.lock`. `castTargets` is off; turned on, it refuses a defined spell's cast aimed at a
+target the server can't find, in another world, hidden from the caster or past 80 m. The lock's casting and
+aim holds, the cast target and the fizzle need ArcaneMP `1.16` or newer; an older host keeps only the
+server side of the lock.
+Spoken incantations (`speech`) are off; turned on, they need ArcaneMP `1.16` or newer and voice chat.
 `hmp-progression` includes XP/talent bounds, reconciliation timeouts, closed-test admin permissions, and
 whether each character's lit Floo flames and Field Guide are kept.
 `hmp-houses` includes group projection, point-balance policy, closed-testing command permissions, no
@@ -81,7 +95,9 @@ Review at minimum:
   character's Floo flames and Field Guide are kept;
 - the house group prefix, whether standings may go negative, and who may assign houses or points;
 - activity lobby limits and expiry, and whether the non-gameplay closed-test definition remains enabled;
-- whether the `/interact outlines` zone overlay remains available;
+- whether the `/interact outlines` zone overlay remains available, and whether interactions that follow a
+  moving entity are on and how often the server measures them, and whether F is taken from the game while
+  an interaction prompt shows;
 - the global PvP fallback decision, lethal-mode default/staff groups, duel countdown/expiry, and the
   non-lethal health floor;
 - the admin role-to-capability rules and verified-identity policy.

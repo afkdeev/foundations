@@ -8,7 +8,10 @@ export interface NativeClientBlips {
     setTrackedPlayers(networkIds: number[]): void;
     trackAllPlayers(enabled?: boolean): void;
     setHouseTint(enabled?: boolean): boolean;
-    setBlipScale(scale: number): void;
+    /** ArcaneMP 1.16's name for the player blip size; missing on an older host. */
+    setPlayerBlipScale?(scale: number): void;
+    /** The player blip size before ArcaneMP 1.16, which deprecated it for setPlayerBlipScale. */
+    setBlipScale?(scale: number): void;
     hideBaseIcon(hide?: boolean): void;
     /** Missing on a host without map waypoint reads. */
     waypoint?(): HogwartsMpWaypoint | null;

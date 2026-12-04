@@ -38,6 +38,11 @@ assert.strictEqual(normalizeConfig({ ...config, policy: { ...config.policy, enco
 assert.throws(() => normalizeConfig({ ...config, policy: { ...config.policy, encounters: "native" } }), /"suppressed" or "server"/);
 assert.throws(() => normalizeConfig({ ...config, policy: { ...config.policy, removeBoundaryVolumes: "yes" } }), /boolean/);
 assert.throws(() => normalizeConfig({ ...config, policy: { ...config.policy, playerCollision: "yes" } }), /playerCollision must be a boolean/);
+assert.deepStrictEqual(config.policy.sanctuaryStations, { planter: true, potionStation: true, loom: true }, "the game's own stations by default");
+assert.deepStrictEqual(normalizeConfig({ ...config, policy: { ...config.policy, sanctuaryStations: { loom: false } } }).policy.sanctuaryStations, { planter: true, potionStation: true, loom: false });
+assert.throws(() => normalizeConfig({ ...config, policy: { ...config.policy, sanctuaryStations: { cauldron: false } } }), /unknown station 'cauldron'/);
+assert.throws(() => normalizeConfig({ ...config, policy: { ...config.policy, sanctuaryStations: { planter: "off" } } }), /sanctuaryStations\.planter must be a boolean/);
+assert.throws(() => normalizeConfig({ ...config, policy: { ...config.policy, sanctuaryStations: false } }), /sanctuaryStations must be an object/);
 assert.throws(() => normalizeConfig({ ...config, environment: { ...config.environment, time: { ...config.environment.time, hour: 24 } } }), /0 to 23/);
 
 const nativeCalls: Array<[string, ...unknown[]]> = [];
@@ -173,6 +178,41 @@ assert.deepStrictEqual(delver.keepHealth, [true, true]);
 assert.throws(() => health.policy.set({ keepHealthOnTravel: 1 as never }), /keepHealthOnTravel must be a boolean/);
 health.stop();
 assert.deepStrictEqual(delver.keepHealth, [true, true, false], "stopping switches it off for those online");
+
+// The Room of Requirement's stations are held by the host for every room and client; only the kinds that change are sent.
+const stationCalls: Array<[boolean, string[]]> = [];
+const sanctuary = { setNativeStations(enabled: boolean, types?: Array<"planter" | "potionStation" | "loom">) { stationCalls.push([enabled, [...(types || [])]]); } };
+const stationBroadcasts: unknown[] = [];
+const gameStations = createWorldService({ config, native, sanctuary, players: () => [], events: { emitAllClients: (_name, payload) => stationBroadcasts.push(payload) } });
+assert.deepStrictEqual(stationCalls, [], "the game's own stations send nothing at start");
+gameStations.policy.set({ sanctuaryStations: { loom: false, potionStation: false } });
+assert.deepStrictEqual(stationCalls, [[false, ["potionStation", "loom"]]]);
+assert.deepStrictEqual(gameStations.policy.current().sanctuaryStations, { planter: true, potionStation: false, loom: false });
+gameStations.policy.set({ sanctuaryStations: { potionStation: true } });
+assert.deepStrictEqual(stationCalls.at(-1), [true, ["potionStation"]], "a patch merges and sends only the change");
+gameStations.policy.set({ jump: false });
+assert.strictEqual(stationCalls.length, 2, "other policy changes send nothing");
+assert.ok(!("sanctuaryStations" in JSON.parse(String(stationBroadcasts.at(-1)))), "clients are not sent the stations");
+assert.throws(() => gameStations.policy.set({ sanctuaryStations: { loom: "no" as never } }), /sanctuaryStations\.loom must be a boolean/);
+assert.throws(() => gameStations.policy.set({ sanctuaryStations: { bench: false } as never }), /unknown station 'bench'/);
+gameStations.policy.reset();
+assert.deepStrictEqual(stationCalls.at(-1), [true, ["loom"]]);
+gameStations.stop();
+assert.strictEqual(stationCalls.length, 3, "stopping at the game's own sends nothing");
+
+stationCalls.length = 0;
+const noPotting = createWorldService({ config: normalizeConfig({ ...config, policy: { ...config.policy, sanctuaryStations: { planter: false } } }), native, sanctuary, players: () => [], events: { emitAllClients: () => {} } });
+assert.deepStrictEqual(stationCalls, [[false, ["planter"]]], "a configured kind goes off at start");
+noPotting.stop();
+assert.deepStrictEqual(stationCalls.at(-1), [true, ["planter"]], "stopping hands the stations back to the game");
+
+// A host without Sanctuary.setNativeStations (before ArcaneMP 1.16) starts, keeps the policy and sends nothing.
+for (const olderSanctuary of [null, {} as never]) {
+    const olderStations = createWorldService({ config: normalizeConfig({ ...config, policy: { ...config.policy, sanctuaryStations: { loom: false } } }), native, sanctuary: olderSanctuary, players: () => [], events: { emitAllClients: () => {} } });
+    assert.strictEqual(olderStations.policy.set({ sanctuaryStations: { planter: false } }).sanctuaryStations.planter, false);
+    olderStations.stop();
+}
+assert.strictEqual(stationCalls.length, 2);
 
 assert.strictEqual(parsePolicy("bad"), null);
 assert.deepStrictEqual(parsePolicy(JSON.stringify(config.policy)), { removeBoundaryVolumes: true, ambientPopulation: false, jump: true, sprint: true, population: { density: 1, exclusions: { names: [], types: [] } } });

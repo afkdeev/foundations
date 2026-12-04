@@ -2,6 +2,8 @@ export interface HmpLootPlayer {
     id: number;
     nickname: string;
     sendChat?(message: string): void;
+    /** Sends this player's client an event; how hmp-loot tells it which of the game's own loot to refuse. */
+    emit?(eventName: string, payload?: string): void;
 }
 
 export type HmpLootKind = "chest" | "moonstone" | "foragable";
@@ -63,6 +65,11 @@ export interface HmpLootFamilies {
     foragables: boolean;
     /** The game's coin pouches ("Search Pouch"). */
     pouches: boolean;
+    /**
+     * The game's loose Knut stacks (worldLootRequest kind "coins"); refused on each client, ArcaneMP 1.16 or newer only.
+     * World.suppressLoot never covered them, so an older host leaves them collectable.
+     */
+    coins: boolean;
 }
 
 /** Who spawns a family of the game's own Overland loot: each client's game, nobody, or the server (LootSpots). */
@@ -93,7 +100,10 @@ export interface HmpLootStatus {
     lastError: string;
     lootables: number;
     records: number;
-    /** Families of the game's own loot this resource switched off, under "server" too. */
+    /**
+     * Families of the game's own loot this resource switched off, under "server" too. On ArcaneMP 1.16 or newer,
+     * chests, pouches and coins count when each client refuses them (worldLootRequest).
+     */
     suppressedGameLoot: HmpLootFamilies;
     /** The policy this resource put each family under; null for one it left as it found it. */
     gameLoot: Record<HmpLootSpotFamily, HmpLootPolicy | null>;

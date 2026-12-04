@@ -8,8 +8,13 @@ const logger = { info() {}, warn() {}, error() {}, debug() {} };
 const player = { id: 1, nickname: "Smoke", emitted: [], emit(name, payload) { this.emitted.push({ name, payload }); }, sendChat() {} };
 const database = {
     ready: async () => true, migrate: async () => ({}), update: async () => 1,
-    query: async () => [{ system_name: "breakables", state_key: "42", state_value: "broken", updated_by_account_id: null, updated_at: null }],
+    query: async () => [
+        { system_name: "breakables", state_key: "42", state_value: "broken", updated_by_account_id: null, updated_at: null },
+        { system_name: "commonrooms", state_key: "slytherin", state_value: "closed", updated_by_account_id: null, updated_at: null },
+    ],
 };
+const entranceCalls = [];
+global.World = { setCommonRoomEntrance: (house, state) => { entranceCalls.push(`${house} ${state}`); return true; } };
 const core = { accounts: { getByPlayer: () => ({ id: 1 }) }, groups: { has: async () => true } };
 global.Exports = { register: (name, value) => serverExports.set(name, value) };
 global.Imports = { get: (name) => {
@@ -32,7 +37,7 @@ global.Events = {
     onClient: (name, handler) => serverHandlers.set(`client:${name}`, handler),
 };
 require(path.resolve(__dirname, "..", "dist", "server.js"));
-assert.deepStrictEqual([...serverExports.keys()], ["state", "systems", "breakables", "status"]);
+assert.deepStrictEqual([...serverExports.keys()], ["state", "systems", "breakables", "commonRooms", "status"]);
 assert.ok(serverHandlers.has("client:hmp-worldstate:ready"));
 assert.ok(serverHandlers.has("client:hmp-worldstate:breakable"));
 assert.ok(serverHandlers.has("hmp:character:loaded"));
@@ -44,15 +49,22 @@ assert.ok(commands.has("worldstate"));
     await new Promise((resolve) => setTimeout(resolve, 20));
     const status = serverExports.get("status")();
     assert.strictEqual(status.state, "ready");
-    assert.deepStrictEqual(status.systems, ["breakables"]);
-    assert.strictEqual(status.entries, 1);
+    assert.deepStrictEqual(status.systems, ["breakables", "commonrooms"]);
+    assert.strictEqual(status.entries, 2);
+    assert.deepStrictEqual(entranceCalls, ["Slytherin closed"], "a stored hold is applied once the store loads");
     assert.strictEqual(player.emitted.at(-1).name, "hmp-worldstate:sync");
     serverHandlers.get("client:hmp-worldstate:breakable")(player, JSON.stringify({ uid: 7, state: "repaired", cls: "BP_Statue_C" }));
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.strictEqual(serverExports.get("breakables").get(7), "repaired");
     assert.strictEqual(player.emitted.at(-1).name, "hmp-worldstate:change");
     await serverHandlers.get("chatCommand")(player, "/worldstate status", "worldstate", ["status"]);
+    await serverHandlers.get("chatCommand")(player, "/worldstate commonroom gryffindor open", "worldstate", ["commonroom", "gryffindor", "open"]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.strictEqual(serverExports.get("commonRooms").get("Gryffindor"), "open");
+    assert.deepStrictEqual(entranceCalls.at(-1), "Gryffindor open");
     serverHandlers.get("resourceStop")("hmp-worldstate");
+    assert.deepStrictEqual(entranceCalls.slice(-2).sort(), ["Gryffindor game", "Slytherin game"], "stopping hands the entrances back");
+    delete global.World;
 
     const clientExports = new Map();
     const clientHandlers = new Map();

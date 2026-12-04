@@ -22,6 +22,7 @@ function loadConfig(Hmp: HmpLibServer<HmpWorldStatePlayer>, options: { env?: Nod
         enableCommands: true,
         adminGroups: [{ key: "admin", minimumGrade: 1 }],
         breakables: { enabled: true, reportLimit: { limit: 20, windowMs: 10000 } },
+        commonRooms: { enabled: true },
     };
     const loaded = Hmp.config.load<WorldStateConfig & Record<string, unknown>>(env.HMP_WORLDSTATE_CONFIG || "data/hmp-worldstate.json", {
         cwd: options.cwd || process.cwd(),
@@ -43,7 +44,9 @@ function loadConfig(Hmp: HmpLibServer<HmpWorldStatePlayer>, options: { env?: Nod
             windowMs: positiveInt(rawLimit.windowMs, defaults.breakables.reportLimit.windowMs, "breakables.reportLimit.windowMs"),
         },
     };
-    return { command, enableCommands, adminGroups, breakables };
+    const rawCommonRooms = loaded.commonRooms && typeof loaded.commonRooms === "object" ? loaded.commonRooms : defaults.commonRooms;
+    const commonRooms = { enabled: rawCommonRooms.enabled !== false };
+    return { command, enableCommands, adminGroups, breakables, commonRooms };
 }
 
 export = { loadConfig };

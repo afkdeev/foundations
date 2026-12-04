@@ -1,10 +1,11 @@
 # hmp-worldstate
 
 `hmp-worldstate` owns world state that *players change* and that must survive a restart: a keyed,
-server-authoritative store persisted in MySQL and pushed to every client. It ships one system,
+server-authoritative store persisted in MySQL and pushed to every client. It ships two systems:
 **repairable objects** — one player's Reparo repairs a broken statue for everyone, one player's blast
-breaks it for everyone, and late joiners see the current state. Other resources may register further
-systems (lit braziers, solved puzzles, moved props) on the same store.
+breaks it for everyone, and late joiners see the current state — and **common room entrances**, which
+staff hold open or closed. Other resources may register further systems (lit braziers, solved puzzles,
+moved props) on the same store.
 
 `hmp-world` is the server's static *baseline* (weather, clock, season, boundaries, population) and stays
 config-driven and unpersisted; `hmp-worldstate` is what happened to the world since.
@@ -21,6 +22,24 @@ join, and re-apply it whenever a cell streams in. Disposable breakables (vases, 
 The client build must carry the `Breakables` builtin (HogwartsMP `1.9` or newer). Older clients log a
 warning, keep the cached state, and simply do not apply it.
 
+## Common room entrances
+
+Staff can hold a house's common-room entrance open or closed for everyone: the Gryffindor portrait, the
+Hufflepuff barrel, the Ravenclaw eagle door or the Slytherin wall, with the game's own animation, sound and
+collision (`World.setCommonRoomEntrance`). `open` lets anyone in; `closed` keeps everyone out, the house's
+own members and professors included, and the host's `player.commonRooms` does not open a held entrance.
+`game`, the default, hands it back to its own trigger, which opens it for its own house.
+
+Holds are stored in the `commonrooms` system (key = lowercase house, value `open` or `closed`; `game`
+removes the row) and are applied again whenever the store loads, since the host forgets them on a restart.
+The host replicates a hold to every client itself, late joiners included, so the system is server-side
+only and nothing is pushed to clients. Any write reaches the host, `/worldstate set|delete|clear
+commonrooms` included. Stopping `hmp-worldstate` hands the entrances it holds back to the game.
+
+It needs ArcaneMP `1.16` or newer. On an older host `/worldstate commonroom` says so, `commonRooms.set`
+resolves `false`, and stored holds are kept untouched for a later host. `commonRooms.enabled: false` turns
+the system off: nothing is registered or applied and stored rows stay in the table.
+
 ## Configuration
 
 Copy `examples/config/data/hmp-worldstate.json` to `<server-root>/data/hmp-worldstate.json`:
@@ -33,7 +52,8 @@ Copy `examples/config/data/hmp-worldstate.json` to `<server-root>/data/hmp-world
   "breakables": {
     "enabled": true,
     "reportLimit": { "limit": 20, "windowMs": 10000 }
-  }
+  },
+  "commonRooms": { "enabled": true }
 }
 ```
 
@@ -52,6 +72,8 @@ path, command name and command enablement.
 | `/worldstate set <system> <key> <value>` | write one entry for everyone |
 | `/worldstate delete <system> <key>` | remove one entry |
 | `/worldstate clear <system>` | remove every entry of a system; clients reset the objects on next stream-in |
+| `/worldstate commonroom` | each house's common-room entrance: `game`, `open` or `closed` |
+| `/worldstate commonroom <house> <game\|open\|closed>` | hold a house's entrance for everyone, or hand it back to the game; recorded with the staff account and logged |
 | `/worldstate nearby [radius]` | list nearby repairables with uid and live state in your client console |
 | `/worldstate resync` | re-send the whole store to every player |
 
@@ -75,13 +97,19 @@ await worldstate.state.set("braziers", "hall-1", "lit", { actor: player });
 worldstate.state.subscribe("braziers", (change) => { /* change.previous, change.value, change.deleted */ });
 worldstate.state.sync(player);
 worldstate.status();
+
+worldstate.commonRooms.available();             // false before ArcaneMP 1.16 or with commonRooms.enabled false
+worldstate.commonRooms.get("Slytherin");        // "game" | "open" | "closed"
+worldstate.commonRooms.list();                  // { Gryffindor, Hufflepuff, Ravenclaw, Slytherin }
+await worldstate.commonRooms.set("Gryffindor", "closed", { actor: player });
+await worldstate.commonRooms.set("Gryffindor", "game");
 ```
 
 Keys are 1–64 characters, values up to 256; a system may add its own validation and an entry cap. Writes
 resolve `false` when nothing changed. Rows stored for a system that has not registered yet are kept and
 adopted when it does, so a resource may register after the store loads.
 
-Exports are `state`, `systems`, `breakables`, and `status`. The client exports `status`, `state` (cached
+Exports are `state`, `systems`, `breakables`, `commonRooms`, and `status`. The client exports `status`, `state` (cached
 reads), and `breakables` (`list()`, `nearby(radius)`).
 
 ## Events

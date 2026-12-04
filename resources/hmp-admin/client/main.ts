@@ -193,6 +193,8 @@ function stop(): void {
     setInputFrozen(false);
 }
 
+// Silence mode reaches the client only on a host without the server's Audio.setMutedEvents (before ArcaneMP 1.16),
+// or with no silenceEvents: the server mutes the ambience on every client itself otherwise.
 let silenceActive = false;
 
 function setSilenceMode(enabled: boolean): void {

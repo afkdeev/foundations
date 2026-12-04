@@ -6,6 +6,24 @@
   "auditPageSize": 50,
   "silenceAtStart": false,
   "silenceCommand": "silence",
+  "silenceEvents": [
+    "Amb_2D_Hogwarts_Lerp_Location_Loop_Start",
+    "Amb_3D_charms_class_walla_loop",
+    "Amb_3D_DADA_rowdy_walla_loop",
+    "Amb_3D_DADA_rowdy_walla_loop_states",
+    "large_hall_chatter_ambience",
+    "distant_whisper_coversations_rndm",
+    "distant_whisper_coversations_rndm_3D",
+    "distant_whisper_coversations_rndm_3D_Loud",
+    "distant_whisper_coversations_rndm_3D_2000",
+    "amb_wek_students_chatter_Play",
+    "Amb_3D_Hogwarts_Portraits_Loop",
+    "Amb_3D_restricted_whisper_painting",
+    "Amb_3D_Hogsmeade_Village_Crowd_Loop",
+    "Amb_3D_Hogsmeade_indoor_chatter_mixed",
+    "Amb_3D_Hogsmeade_indoor_chatter_male",
+    "Amb_3D_Hogsmeade_indoor_chatter_female"
+  ],
   "roleRules": [
     {
       "group": "admin",

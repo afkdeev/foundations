@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { HmpAdminCapability, HmpAdminPlayerSummary, HmpAdminSilenceResult, HmpAdminSilenceScope, HmpAdminTravelDestination } from "../types";
 import type {
+    AdminAudio,
     AdminConfig,
     AdminPermissions,
     AdminRepository,
@@ -54,7 +55,7 @@ function createAdminService(options: {
     jobs: Jobs;
     spells: Spells;
     world: World;
-    audio: { stopAllSounds(): void };
+    audio: AdminAudio;
     config: AdminConfig;
     logger: Logger;
     migrations: Parameters<AdminRepository["start"]>[0];
@@ -68,6 +69,8 @@ function createAdminService(options: {
     let moveSequence = 0;
     const activeNoclip = new Set<number>();
     let silenceMode = config.silenceAtStart === true;
+    // The events silence mode added to the host's muted list, so turning it off leaves other owners' events muted.
+    let mutedBySilence: string[] = [];
     let groupChanges: Promise<unknown> = Promise.resolve();
     const startedAt = Date.now();
     let state: "starting" | "ready" | "degraded" | "stopped" = "starting";
@@ -377,7 +380,7 @@ function createAdminService(options: {
             if (rawScope === "server") {
                 const count = listPlayers().length;
                 return audited(actor, "admin.environment", "environment.silence", null, reason, { scope: "server", players: count }, () => {
-                    audio.stopAllSounds();
+                    audio.stopAll();
                     return { scope: "server", region: null, players: count };
                 });
             }
@@ -395,16 +398,19 @@ function createAdminService(options: {
         async silenceMode(actor: Player, rawEnabled: boolean, reason = ""): Promise<boolean> {
             if (typeof rawEnabled !== "boolean") throw new TypeError("enabled must be a boolean");
             const enabled = rawEnabled;
-            return audited(actor, "admin.environment", `environment.silence-mode.${enabled ? "enable" : "disable"}`, null, reason, { previous: silenceMode, enabled }, () => {
+            const muting = silenceMutes();
+            const metadata = { previous: silenceMode, enabled, method: muting ? "mute" : "stopAll", ...(muting ? { events: config.silenceEvents } : {}) };
+            return audited(actor, "admin.environment", `environment.silence-mode.${enabled ? "enable" : "disable"}`, null, reason, metadata, () => {
+                if (muting) applyMute(enabled);
                 silenceMode = enabled;
-                for (const player of listPlayers()) sendSilenceMode(player);
+                if (!muting) for (const player of listPlayers()) sendSilenceMode(player);
                 return silenceMode;
             });
         },
         async restoreAmbience(actor: Player, rawScope: HmpAdminSilenceScope, reason = ""): Promise<HmpAdminSilenceResult> {
             if (rawScope !== "room" && rawScope !== "server") throw new TypeError("scope must be room or server");
             await permissions.require(actor, "admin.environment");
-            if (silenceMode) throw adminError("HMP_ADMIN_SILENCE_MODE_ON", "Silence mode is on, so the reload would stop the ambience again at once. Turn silence mode off first.");
+            if (silenceMode) throw adminError("HMP_ADMIN_SILENCE_MODE_ON", "Silence mode is on, so the reloaded area would have no ambience either. Turn silence mode off first.");
             if (rawScope === "server") {
                 const reload = listPlayers().filter((player) => ambienceMap(player) !== null);
                 return audited(actor, "admin.environment", "environment.ambience-restore", null, reason, { scope: "server", reloaded: reload.map((player) => player.id) }, () => {
@@ -435,9 +441,43 @@ function createAdminService(options: {
         });
     }
 
+    // ArcaneMP 1.16 mutes the events on every client, joiners included, and unmuting plays them again. Without
+    // Audio.setMutedEvents, or with no silenceEvents, each client stops every sound in each room it enters.
+    function silenceMutes(): boolean {
+        if (!config.silenceEvents.length) return false;
+        try { return audio.muting() !== null; }
+        catch (_) { return false; }
+    }
+
+    // The host's list is shared and replaced whole: add to what is there, and take back only what this added.
+    function applyMute(enabled: boolean): void {
+        const host = audio.muting();
+        if (!host) return;
+        const current = [...host.mutedEvents];
+        if (!enabled) {
+            if (mutedBySilence.length) host.setMutedEvents(current.filter((event) => !mutedBySilence.includes(event)));
+            mutedBySilence = [];
+            return;
+        }
+        const added = config.silenceEvents.filter((event) => !current.includes(event));
+        if (added.length) {
+            try { host.setMutedEvents([...current, ...added]); }
+            catch (error) {
+                if (error instanceof RangeError) throw adminError("HMP_ADMIN_SILENCE_EVENTS", `The host mutes at most 64 events: ${current.length} are muted already and silence mode adds ${added.length}.`);
+                throw error;
+            }
+        }
+        mutedBySilence = [...new Set([...mutedBySilence, ...added])];
+    }
+
     function syncSilenceMode(): number {
         if (!silenceMode) return 0;
         const ready = core.sessions.all().map((current) => current.player).filter((player): player is Player => Boolean(player));
+        if (silenceMutes()) {
+            try { applyMute(true); }
+            catch (error) { logger.warn(`Could not mute the ambience for silence mode: ${error instanceof Error ? error.message : String(error)}`); }
+            return ready.length;
+        }
         for (const player of ready) sendSilenceMode(player);
         return ready.length;
     }
@@ -747,7 +787,7 @@ function createAdminService(options: {
         await startPromise;
         const ban = await repository.activeBan(current);
         if (!ban) {
-            if (silenceMode) sendSilenceMode(current.player);
+            if (silenceMode && !silenceMutes()) sendSilenceMode(current.player);
             return false;
         }
         current.player.kick?.(`Banned: ${ban.reason}`);
@@ -784,6 +824,9 @@ function createAdminService(options: {
 
     async function stop(): Promise<void> {
         state = "stopped";
+        // The host's muted list outlives the resource, so silence mode's events are unmuted here.
+        try { applyMute(false); }
+        catch (error) { logger.warn(`Could not unmute the ambience on shutdown: ${error instanceof Error ? error.message : String(error)}`); }
         for (const playerId of activeNoclip) {
             setNoclipHidden(getPlayer(playerId), false);
             try { getPlayer(playerId)?.emit("hmp-admin:noclip", JSON.stringify({ enabled: false })); }
@@ -827,7 +870,7 @@ function createAdminService(options: {
         revalidateNoclip,
         disconnect,
         stop,
-        status: () => ({ state, lastError, ...permissions.status(), pendingTeleports: pendingTeleports.size, activeNoclip: activeNoclip.size, silenceMode, uptimeMs: Date.now() - startedAt }),
+        status: () => ({ state, lastError, ...permissions.status(), pendingTeleports: pendingTeleports.size, activeNoclip: activeNoclip.size, silenceMode, silenceMuting: silenceMutes(), uptimeMs: Date.now() - startedAt }),
     });
 }
 

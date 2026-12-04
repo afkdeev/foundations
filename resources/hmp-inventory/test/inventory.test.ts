@@ -665,4 +665,47 @@ test("inventory UI opens through the public service without relying on flattened
         url: "fw://resources/hmp-inventory/dist/index.html",
     });
 });
+
+test("refreshes that land while one reads fold into one more read", async () => {
+    const { service, transfers, repository, registry, native, player, core, events, config, clientEvents } = setup();
+    const database = {
+        ready: async () => true,
+        migrate: async () => ({ applied: [] }),
+    } as unknown as Database;
+    const gates: Array<() => void> = [];
+    let reads = 0;
+    const gated = {
+        ...service,
+        api: {
+            ...service.api,
+            get: async (target: Parameters<typeof service.api.get>[0]) => {
+                reads++;
+                await new Promise<void>((resolve) => gates.push(resolve));
+                return service.api.get(target);
+            },
+        },
+    } as typeof service;
+    const resource = createInventoryResource({
+        database, repository, registry, inventory: gated, transfers, native, core, events, config,
+        migrations: [], logger: { info: () => true, warn: () => true, error: () => true }, listPlayers: () => [player],
+    });
+    await resource.onClientReady(player);
+    const first = resource.ui.refresh(player);
+    await new Promise((resolve) => setImmediate(resolve));
+    const rest = [resource.ui.refresh(player), resource.ui.refresh(player), resource.ui.refresh(player)];
+    assert.strictEqual(reads, 1);
+    gates.shift()!();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.strictEqual(reads, 2);
+    gates.shift()!();
+    assert.deepStrictEqual(await Promise.all([first, ...rest]), [true, true, true, true]);
+    assert.strictEqual(reads, 2);
+    assert.strictEqual(clientEvents.filter((event) => event.name === "hmp-inventory:model").length, 2);
+    gates.length = 0;
+    const later = resource.ui.refresh(player);
+    await new Promise((resolve) => setImmediate(resolve));
+    gates.shift()!();
+    assert.strictEqual(await later, true);
+    assert.strictEqual(reads, 3);
+});
 // Source-level TypeScript tests.

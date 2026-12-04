@@ -74,7 +74,7 @@ Events.on("resourceStop", (name?: string) => {
 if (config.enableCommands) {
     const commands = Hmp.command.createRouter({ prefix: "[blips]", logger });
     commands.register(config.command, {
-        usage: `/${config.command} <status|list|marker [ttl]|circle [radius] [ttl]|pulse|remove|waypoint>`,
+        usage: `/${config.command} <status|list|marker [ttl] [label]|circle [radius] [ttl]|pulse|remove|waypoint>`,
         description: "Inspect and privately test Foundations markers.",
     }, async ({ player, args, reply, usage }) => {
         const action = String(args.shift() || "status").toLowerCase();
@@ -93,13 +93,15 @@ if (config.enableCommands) {
             const circle = action === "circle";
             const radius = circle ? Number(args[0] ?? 80) : undefined;
             const ttl = Number(args[circle ? 1 : 0] ?? 120);
+            // A marker's label shows on the compass and, from ArcaneMP 1.16, on the game's maps; a circle has none.
+            const label = circle ? "" : args.slice(1).join(" ").trim().slice(0, 120) || "Foundations test";
             const result = await blips.markers.upsert({
                 resource: "hmp-blips",
                 id: `test-${action}-${player.id}`,
                 kind: action,
                 position: player.position,
                 radius,
-                label: "Foundations test",
+                label,
                 icon: circle ? "" : "UI_T_MiniMap_Waypoint",
                 ttl,
                 audience: [player],

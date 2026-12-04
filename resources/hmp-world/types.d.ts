@@ -59,6 +59,11 @@ export interface HmpWorldPopulationPolicy {
     exclusions: HmpWorldPopulationExclusions;
 }
 
+export type HmpWorldSanctuaryStation = "planter" | "potionStation" | "loom";
+
+/** Which Room of Requirement stations offer the game's own F prompt and menu; true is the game's own. */
+export type HmpWorldSanctuaryStations = Record<HmpWorldSanctuaryStation, boolean>;
+
 export interface HmpWorldPolicy {
     /** Destroy native mount boundary volumes, including Hogsmeade's no-fly zone. */
     removeBoundaryVolumes: boolean;
@@ -78,11 +83,18 @@ export interface HmpWorldPolicy {
     sprint: boolean;
     /** Thin the ambient crowd and keep NPCs out of it, applied by each client; left at the game's own while default. */
     population: HmpWorldPopulationPolicy;
+    /**
+     * The Room of Requirement's potting tables, potion stations and looms: false takes the game's own F prompt and menu
+     * off that kind in every room, applied by the server for every client (`Sanctuary.setNativeStations`).
+     */
+    sanctuaryStations: HmpWorldSanctuaryStations;
 }
 
 /** What `policy.set` takes: `population` merges its keys, and `exclusions` replaces both lists. */
-export type HmpWorldPolicyPatch = Partial<Omit<HmpWorldPolicy, "population">> & {
+export type HmpWorldPolicyPatch = Partial<Omit<HmpWorldPolicy, "population" | "sanctuaryStations">> & {
     population?: { density?: number; exclusions?: Partial<HmpWorldPopulationExclusions> };
+    /** Merges: kinds left out keep their setting. */
+    sanctuaryStations?: Partial<HmpWorldSanctuaryStations>;
 };
 
 /** The part of the policy each client applies itself. */

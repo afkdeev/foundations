@@ -7,7 +7,10 @@ let nextId = 10;
 const emitted = [];
 const walks = [];
 global.Exports = { register: (name, value) => exportsMap.set(name, value) };
-global.Imports = { get: () => ({ logger: { create: () => ({ info() {}, warn() {}, error() {}, debug() {} }) }, config: { load: (_path, options) => options.defaults } }) };
+const GHOUL = "/GhoulMod/Enemies/BP_Ghoul.BP_Ghoul_C";
+global.Imports = { get: () => ({ logger: { create: () => ({ info() {}, warn() {}, error() {}, debug() {} }) }, config: { load: (_path, options) => ({ ...options.defaults, moddedEnemies: [GHOUL] }) } }) };
+// An ArcaneMP 1.16 host, whose NPC.create takes a mod's enemy class.
+global.ExecutionEnvironment = { modVersion: "1.16.2" };
 global.Events = { on: (name, handler) => handlers.set(name, handler), emit: (name, payload) => emitted.push({ name, payload }) };
 const spawns = [];
 global.NPC = { create: (enemyId, at) => (spawns.push(at), {
@@ -20,7 +23,9 @@ global.NPC = { create: (enemyId, at) => (spawns.push(at), {
 
 require(path.resolve(__dirname, "..", "dist", "server.js"));
 assert.deepStrictEqual([...exportsMap.keys()], ["catalog", "spawn", "destroy", "clear", "get", "list", "status", "movement", "setVirtualWorld"]);
-assert.strictEqual(exportsMap.get("catalog").list().length, 39);
+assert.strictEqual(exportsMap.get("catalog").list().length, 40);
+assert.deepStrictEqual(exportsMap.get("catalog").get(GHOUL), { id: GHOUL, label: "BP_Ghoul", modded: true });
+assert.strictEqual(exportsMap.get("status")().moddedEnemies, 1);
 const npc = exportsMap.get("spawn")({ resource: "smoke", enemyId: "Wolf", position: { x: 0, y: 0, z: 0 }, yaw: 45 });
 assert.strictEqual(npc.id, 10);
 assert.deepStrictEqual(spawns, [{ x: 0, y: 0, z: 0, yaw: 45, disposition: "hostile" }]);
@@ -36,6 +41,8 @@ assert.deepStrictEqual(emitted.map((event) => [event.name, event.payload.npc.res
 assert.strictEqual(emitted[1].payload.reason, "targetGone");
 handlers.get("npcDied")(10);
 assert.strictEqual(exportsMap.get("status")().managed, 0);
+const ghoul = exportsMap.get("spawn")({ resource: "smoke", enemyId: GHOUL, position: { x: 0, y: 0, z: 0 } });
+assert.strictEqual(ghoul.enemyId, GHOUL);
 require(path.resolve(__dirname, "..", "dist", "client.js"));
 
 console.log("hmp-npcs bundle contract passed");

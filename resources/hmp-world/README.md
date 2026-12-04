@@ -34,7 +34,8 @@ the Overland's enemy encounters:
     "keepHealthOnTravel": false,
     "jump": true,
     "sprint": true,
-    "population": { "density": 1, "exclusions": { "names": [], "types": [] } }
+    "population": { "density": 1, "exclusions": { "names": [], "types": [] } },
+    "sanctuaryStations": { "planter": true, "potionStation": true, "loom": true }
   }
 }
 ```
@@ -96,6 +97,18 @@ when the policy returns to it or `hmp-world` stops. `policy.set({ population: { 
 the exclusions, and a new `exclusions` replaces both lists. They need HogwartsMP `1.11` or newer for
 `World.setPopulationDensity` and `setPopulationExclusions`; an older client logs a warning once and keeps
 the game's own crowd.
+
+`sanctuaryStations` decides which Room of Requirement stations offer the game's own F prompt and menu:
+`planter` (the potting tables), `potionStation` (the potion stations) and `loom` (the enchanting looms
+for gear upgrades). `false` takes that kind's prompt off in every room for every player, late joiners
+included (`Sanctuary.setNativeStations`), so a resource can run its own herbology, brewing or gear
+upgrades there with its own prompt; the client's `objectInteracted` no longer fires on those stations.
+Plots and benches placed with the host's `Herbology.place` and `Brewing.place` keep their prompts. All
+three default to `true`, the game's own, and `hmp-world` sends nothing while they stay so, so a resource
+that sets the stations itself keeps its own. `policy.set({ sanctuaryStations: { loom: false } })` changes
+only the kinds it names, and stopping `hmp-world` gives back the ones it took off. It needs ArcaneMP
+`1.16` or newer for `Sanctuary.setNativeStations`; an older host ignores it and every station keeps the
+game's prompt.
 
 `time.scale` is in-game minutes per real second: `1` gives a 24-minute in-game day and `0` freezes
 the clock. `date.year: 0` preserves the game's native year. Seasons accept `spring`, `summer`,

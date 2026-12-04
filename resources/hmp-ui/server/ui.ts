@@ -72,7 +72,7 @@ function validateResult(pending: PendingRequest, raw: unknown): unknown {
     return inputResult(pending.payload as HmpUiInputDialog, raw);
 }
 
-function createUiService<P extends HmpUiPlayer>(options: { logger: Logger; now?: () => number }): HmpUiServer<P> & {
+function createUiService<P extends HmpUiPlayer>(options: { logger: Logger; now?: () => number }): Omit<HmpUiServer<P>, "fonts"> & {
     onResponse(player: P, raw: unknown): boolean;
     onChange(player: P, raw: unknown): boolean;
     disconnect(player?: P | null): number;

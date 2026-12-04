@@ -1,4 +1,4 @@
-import type { HmpInteractClient, HmpInteractionClientZone } from "../types";
+import type { HmpInteractClient, HmpInteractionClientEntityZone, HmpInteractionClientZone, HmpInteractionEntityKind } from "../types";
 
 interface ClientEvents {
     on(eventName: string, listener: (payload?: unknown) => unknown): void;
@@ -11,17 +11,23 @@ interface ClientInput {
             resource: string; id: string; key: string; state?: "down" | "up" | "both"; priority?: number;
             when?: () => boolean; handler(key: string, state: "down" | "up"): unknown;
         }): () => boolean;
+        /** The shortcut as registered now, its physical key included after a rebind. */
+        get?(id: string, resource?: string): { key: string } | null;
     };
 }
 
 interface ClientHud {
     showPrompt(key: string, label: string, x: number, y: number, z: number): void;
+    /** ArcaneMP 1.16 or newer; without it a moving interaction never prompts on this client. */
+    showPromptOn?(entityKind: HmpInteractionEntityKind, networkId: number, key: string, label: string, heightCm?: number): boolean;
     hidePrompt(): void;
 }
 
+const ENTITY_KINDS: ReadonlyArray<string> = ["player", "npc", "beast", "worldObject", "character"];
+
 interface ClientPlayer {
     getPosition(): { x: number; y: number; z: number } | null;
-    anchor?(at: { x: number; y: number; z: number; yaw?: number; camera?: boolean }): boolean;
+    anchor?(at: { x: number; y: number; z: number; yaw?: number; camera?: boolean; seated?: boolean }): boolean;
     releaseAnchor?(exit?: { x: number; y: number; z: number }): boolean;
     playClip?(clipPath?: string, options?: { loop?: boolean; hold?: boolean }): boolean;
 }
@@ -35,6 +41,8 @@ interface Seat {
 interface ClientGame {
     areControlsLocked(): boolean;
     notify?(message: string): void;
+    /** ArcaneMP 1.16 or newer: takes a key from the game while this resource holds it. */
+    setKeySwallowed?(key: string, swallowed: boolean): void;
 }
 
 interface ShapeColor { r: number; g: number; b: number; a?: number }
@@ -68,6 +76,27 @@ function point(raw: unknown): { x: number; y: number; z: number } | undefined {
     return coordinates.every(Number.isFinite) ? { x: coordinates[0], y: coordinates[1], z: coordinates[2] } : undefined;
 }
 
+/** A moving interaction from the snapshot: an entity to follow in place of a position. */
+function entityZone(raw: unknown): HmpInteractionClientEntityZone | null {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const value = raw as Record<string, unknown>;
+    const entity = value.entity && typeof value.entity === "object" ? value.entity as Record<string, unknown> : null;
+    const id = String(value.id || "");
+    const label = String(value.label || "").slice(0, 80);
+    const entityId = Number(entity?.id);
+    const promptDistance = Number(value.promptDistance);
+    if (!id || !label || !entity || !ENTITY_KINDS.includes(String(entity.kind)) || !Number.isSafeInteger(entityId) || entityId < 0) return null;
+    if (!Number.isFinite(promptDistance) || promptDistance <= 0) return null;
+    return {
+        id,
+        label,
+        entity: { kind: String(entity.kind) as HmpInteractionEntityKind, id: entityId },
+        promptDistance,
+        promptOffsetZ: Number.isFinite(Number(value.promptOffsetZ)) ? Number(value.promptOffsetZ) : 110,
+        priority: Number.isFinite(Number(value.priority)) ? Number(value.priority) : 0,
+    };
+}
+
 function zone(raw: unknown): HmpInteractionClientZone | null {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
     const value = raw as Record<string, unknown>;
@@ -99,57 +128,127 @@ function createInteractClient(options: {
     shapes?: ClientShapes;
     timers?: TimerApi;
     now?: () => number;
-}): HmpInteractClient & { receiveSnapshot(payload: unknown): boolean; scan(): HmpInteractionClientZone | null; stop(): boolean } {
+}): HmpInteractClient & {
+    receiveSnapshot(payload: unknown): boolean;
+    receiveNear(payload: unknown): boolean;
+    scan(): HmpInteractionClientZone | HmpInteractionClientEntityZone | null;
+    stop(): boolean;
+} {
     const timers = options.timers || { setInterval, clearInterval };
     const now = options.now || Date.now;
     const zones = new Map<string, HmpInteractionClientZone>();
+    /** Moving interactions, shown only while the server reports them near; none on a host without `showPromptOn`. */
+    const entityZones = new Map<string, HmpInteractionClientEntityZone>();
+    /** Moving interaction id -> the server's last measured distance, for those within their prompt distance. */
+    const near = new Map<string, number>();
+    const follows = typeof options.hud.showPromptOn === "function";
     let enabled = true;
     let ready = false;
     let revision = -1;
-    let active: HmpInteractionClientZone | null = null;
+    let active: HmpInteractionClientZone | HmpInteractionClientEntityZone | null = null;
     let promptSignature = "";
     let lastPressAt = 0;
     let stopped = false;
     let seat: Seat | null = null;
     let outlines = false;
     let warnedShapes = false;
+    /** The server's `swallowKey`: whether F is taken from the game while a prompt here offers it. */
+    let swallowWanted = true;
+    /** The physical key this resource holds from the game now, or null. */
+    let swallowed: string | null = null;
     /** Shape key -> what it was drawn as, so a resent snapshot redraws only what changed. */
     const drawn = new Map<string, string>();
+
+    /** The key the interact shortcut sits on now; "f" unless the server owner rebound it. */
+    function interactKey(): string {
+        try { return String(options.input.shortcuts.get?.("interact", "hmp-interact")?.key || "f"); }
+        catch (_) { return "f"; }
+    }
+
+    /**
+     * Takes the interact key from the game only while this resource offers an action on it, so one press never
+     * also sits on a chair or opens a door; with no prompt here the game's own F works as before.
+     */
+    function swallow(wanted: boolean): void {
+        const setKeySwallowed = options.game.setKeySwallowed;
+        if (typeof setKeySwallowed !== "function") return;
+        const key = wanted && swallowWanted && !stopped ? interactKey() : null;
+        if (key === swallowed) return;
+        try {
+            if (swallowed) setKeySwallowed.call(options.game, swallowed, false);
+            swallowed = null;
+            if (key) { setKeySwallowed.call(options.game, key, true); swallowed = key; }
+        } catch (_) { /* the host refused the key; the game keeps it */ }
+    }
 
     function hide(): void {
         const ownedPrompt = promptSignature !== "";
         active = null;
         promptSignature = "";
+        swallow(false);
         if (ownedPrompt) options.hud.hidePrompt();
     }
 
-    function nearestZone(): HmpInteractionClientZone | null {
+    type Candidate = { zone: HmpInteractionClientZone | HmpInteractionClientEntityZone; distance: number };
+
+    /** Zones within their prompt distance, best first: higher priority, then nearer, then the stable id. */
+    function candidates(): Candidate[] {
         const position = options.localPlayer.getPosition();
-        if (!position) return null;
-        let nearest: { zone: HmpInteractionClientZone; distance: number } | null = null;
-        for (const candidate of zones.values()) {
-            const measured = Math.hypot(position.x - candidate.position.x, position.y - candidate.position.y, position.z - candidate.position.z);
-            if (measured > candidate.promptDistance) continue;
-            if (!nearest || candidate.priority > nearest.zone.priority || (candidate.priority === nearest.zone.priority && (measured < nearest.distance || (measured === nearest.distance && candidate.id < nearest.zone.id)))) {
-                nearest = { zone: candidate, distance: measured };
+        const found: Candidate[] = [];
+        if (position) {
+            for (const candidate of zones.values()) {
+                const measured = Math.hypot(position.x - candidate.position.x, position.y - candidate.position.y, position.z - candidate.position.z);
+                if (measured <= candidate.promptDistance) found.push({ zone: candidate, distance: measured });
             }
         }
-        return nearest?.zone || null;
+        // The server measures a moving entity; this client has no position for an NPC or a beast.
+        for (const [id, measured] of near) {
+            const candidate = entityZones.get(id);
+            if (candidate) found.push({ zone: candidate, distance: measured });
+        }
+        return found.sort((left, right) => right.zone.priority - left.zone.priority
+            || left.distance - right.distance
+            || (left.zone.id < right.zone.id ? -1 : left.zone.id > right.zone.id ? 1 : 0));
     }
 
-    function scan(): HmpInteractionClientZone | null {
-        if (!enabled || stopped || options.game.areControlsLocked()) { hide(); return null; }
-        // A seated player's F stands them up, whichever zone is nearest.
-        const current = (seat && zones.get(seat.id)) || nearestZone();
-        if (!current) { hide(); return null; }
-        active = current;
-        const label = seat ? "Stand up" : active.label;
-        const signature = `${active.id}\0${label}\0${active.position.x}\0${active.position.y}\0${active.position.z}\0${active.promptOffsetZ}`;
+    /** Shows the prompt for a zone unless it already shows; false when a followed entity has no body here. */
+    function show(current: HmpInteractionClientZone | HmpInteractionClientEntityZone, label: string): boolean {
+        if ("entity" in current) {
+            const signature = `${current.id}\0${label}\0${current.entity.kind}\0${current.entity.id}\0${current.promptOffsetZ}`;
+            if (signature === promptSignature) return true;
+            let shown = false;
+            try { shown = options.hud.showPromptOn?.(current.entity.kind, current.entity.id, "F", label, current.promptOffsetZ) === true; }
+            catch (_) { /* the body left between the server's report and this frame */ }
+            if (!shown) return false;
+            promptSignature = signature;
+            return true;
+        }
+        const signature = `${current.id}\0${label}\0${current.position.x}\0${current.position.y}\0${current.position.z}\0${current.promptOffsetZ}`;
         if (signature !== promptSignature) {
             promptSignature = signature;
-            options.hud.showPrompt("F", label, active.position.x, active.position.y, active.position.z + active.promptOffsetZ);
+            options.hud.showPrompt("F", label, current.position.x, current.position.y, current.position.z + current.promptOffsetZ);
         }
-        return active;
+        return true;
+    }
+
+    function scan(): HmpInteractionClientZone | HmpInteractionClientEntityZone | null {
+        if (!enabled || stopped || options.game.areControlsLocked()) { hide(); return null; }
+        // A seated player's F stands them up, whichever zone is nearest.
+        const seated = seat && zones.get(seat.id);
+        if (seated) {
+            active = seated;
+            show(seated, "Stand up");
+            swallow(true);
+            return active;
+        }
+        for (const candidate of candidates()) {
+            if (!show(candidate.zone, candidate.zone.label)) continue;
+            active = candidate.zone;
+            swallow(true);
+            return active;
+        }
+        hide();
+        return null;
     }
 
     /** The server seated the player after a seat interaction ran; a client that cannot sit hands the seat back. */
@@ -160,9 +259,16 @@ function createInteractClient(options: {
         if (stopped || !id || !at) return false;
         const yaw = typeof value.yaw === "number" && Number.isFinite(value.yaw) ? { yaw: value.yaw } : {};
         let seated = false;
-        if (typeof options.localPlayer.anchor === "function") {
-            try { seated = options.localPlayer.anchor({ ...at, ...yaw, camera: true }) === true; }
-            catch (_) { /* no local pawn while loading */ }
+        const anchor = options.localPlayer.anchor;
+        if (typeof anchor === "function") {
+            // ArcaneMP 1.16 refuses a seated body's spells and Protego, as the game's own seats do. An older host
+            // that refuses the option seats them without it.
+            const casting = value.seated === false ? {} : { seated: true };
+            try { seated = anchor.call(options.localPlayer, { ...at, ...yaw, camera: true, ...casting }) === true; }
+            catch (_) {
+                try { seated = "seated" in casting && anchor.call(options.localPlayer, { ...at, ...yaw, camera: true }) === true; }
+                catch (_) { /* no local pawn while loading */ }
+            }
         }
         if (!seated) {
             options.events.emitServer("hmp-interact:stand", JSON.stringify({ id }));
@@ -244,18 +350,42 @@ function createInteractClient(options: {
         const nextRevision = Number(value.revision);
         if (!Number.isSafeInteger(nextRevision) || nextRevision < revision || !Array.isArray(value.interactions)) return false;
         const next = new Map<string, HmpInteractionClientZone>();
+        const nextEntities = new Map<string, HmpInteractionClientEntityZone>();
         for (const raw of value.interactions.slice(0, 5000)) {
+            const followed = raw && typeof raw === "object" && "entity" in raw ? entityZone(raw) : null;
+            if (followed) { if (follows) nextEntities.set(followed.id, followed); continue; }
             const normalized = zone(raw);
             if (normalized) next.set(normalized.id, normalized);
         }
         zones.clear();
         for (const [id, interaction] of next) zones.set(id, interaction);
+        entityZones.clear();
+        for (const [id, interaction] of nextEntities) entityZones.set(id, interaction);
+        for (const id of [...near.keys()]) if (!entityZones.has(id)) near.delete(id);
         revision = nextRevision;
         ready = true;
+        swallowWanted = value.swallowKey !== false;
         // The seat's interaction went away, or the player left its world or area.
         if (seat && !zones.has(seat.id)) standUp();
         outlines = value.outlines === true;
         outline();
+        scan();
+        return true;
+    }
+
+    /** The server's list of moving interactions within this player's prompt distance, sent as it changes. */
+    function receiveNear(payload: unknown): boolean {
+        const value = parse(payload);
+        if (stopped || !follows || !Array.isArray(value.near)) return false;
+        near.clear();
+        for (const raw of value.near.slice(0, 5000)) {
+            const entry = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
+            const id = String(entry.id || "");
+            const measured = Number(entry.distance);
+            if (id && entityZones.has(id) && Number.isFinite(measured) && measured >= 0) near.set(id, measured);
+        }
+        // The followed body may have streamed out and back in, which drops the host's prompt: show it again.
+        if (active && "entity" in active) promptSignature = "";
         scan();
         return true;
     }
@@ -286,6 +416,8 @@ function createInteractClient(options: {
         removeShortcut();
         hide();
         zones.clear();
+        entityZones.clear();
+        near.clear();
         return true;
     }
 
@@ -295,6 +427,7 @@ function createInteractClient(options: {
         handler: () => onInteract(),
     });
     options.events.on("hmp-interact:snapshot", receiveSnapshot);
+    options.events.on("hmp-interact:near", receiveNear);
     options.events.on("hmp-interact:seat", sit);
     // Death, a kneel, a teleport, a server hold or a map load end the anchor without this resource.
     options.events.on("anchorReleased", seatEnded);
@@ -303,8 +436,9 @@ function createInteractClient(options: {
 
     return Object.freeze({
         setEnabled,
-        status: () => ({ enabled, ready, revision, interactions: zones.size, active: active?.id || null, outlines }),
+        status: () => ({ enabled, ready, revision, interactions: zones.size + entityZones.size, active: active?.id || null, outlines }),
         receiveSnapshot,
+        receiveNear,
         scan,
         stop,
     });

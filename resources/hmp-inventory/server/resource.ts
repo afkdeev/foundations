@@ -71,10 +71,32 @@ function createInventoryResource(options: InventoryResourceOptions) {
         };
     }
 
-    async function push(player: Player): Promise<boolean> {
-        if (!player || !clients.has(player.id)) return false;
-        player.emit("hmp-inventory:model", JSON.stringify(await model(player)));
-        return true;
+    // One read per player at a time: changes that land while a refresh reads fold into one more read after it,
+    // so a burst of changes to an open screen costs two reads instead of one each.
+    const pushing = new Map<number, { again: boolean; done: Promise<boolean> }>();
+    function push(player: Player): Promise<boolean> {
+        if (!player || !clients.has(player.id)) return Promise.resolve(false);
+        const running = pushing.get(player.id);
+        if (running) {
+            running.again = true;
+            return running.done;
+        }
+        const entry = { again: false, done: Promise.resolve(false) };
+        entry.done = (async () => {
+            try {
+                do {
+                    entry.again = false;
+                    const view = await model(player);
+                    if (!clients.has(player.id)) return false;
+                    player.emit("hmp-inventory:model", JSON.stringify(view));
+                } while (entry.again);
+                return true;
+            } finally {
+                pushing.delete(player.id);
+            }
+        })();
+        pushing.set(player.id, entry);
+        return entry.done;
     }
 
     const ui = Object.freeze({

@@ -6,7 +6,7 @@ import type {
     HmpInteractionOption,
     HmpInteractionRequirements,
 } from "../types";
-import type { InteractCharacter, InteractCharacters, InteractDependencies, InteractService } from "./internal";
+import type { InteractCharacter, InteractCharacters, InteractDependencies, InteractEntities, InteractService } from "./internal";
 
 const { clean, normalizeInteraction, publicZone } = normalizeModule;
 
@@ -54,6 +54,7 @@ function createInteractService<P extends HmpInteractPlayer>(dependencies: Intera
     const { core, inventory, ui, events, logger } = dependencies;
     const now = dependencies.now || Date.now;
     const startedAt = now();
+    const entityPrompts = dependencies.entityPrompts !== false && Boolean(dependencies.entities);
     const interactions = new Map<string, HmpInteractionDefinition<P>>();
     const activePlayers = new Set<number>();
     const lockedInteractions = new Set<string>();
@@ -63,6 +64,14 @@ function createInteractService<P extends HmpInteractPlayer>(dependencies: Intera
     const seats = new Map<string, number>();
     /** Players whose snapshots carry each zone's radius, for the closed-test outlines. */
     const outlined = new Set<number>();
+    /** Player id -> the moving interactions last reported within their prompt distance, id -> rounded cm. */
+    const nearby = new Map<number, Map<string, number>>();
+    /** Players whose client was sent a snapshot since their last scan: a restarted client has no list, so it is sent again. */
+    const resendNearby = new Set<number>();
+    /** During a scan, each followed entity as resolved once for every player; null outside a scan. */
+    let scanResolved: Map<string, ReturnType<InteractEntities["resolve"]>> | null = null;
+    let warnedEntities = false;
+    let entityTimer: unknown;
     let revision = 0;
     let stopped = false;
 
@@ -92,21 +101,50 @@ function createInteractService<P extends HmpInteractPlayer>(dependencies: Intera
         return !definition.regionId || definition.regionId.toLowerCase() === location.regionId.toLowerCase();
     }
 
+    /** Whether a moving interaction is live for this server at all. */
+    function followable(definition: HmpInteractionDefinition<P>): boolean {
+        return !definition.entity || entityPrompts;
+    }
+
+    /** Where the interaction is for this player now: its position, or its entity's while it shares their world. */
+    function anchorOf(player: P, definition: HmpInteractionDefinition<P>): { x: number; y: number; z: number } | null {
+        const followed = definition.entity;
+        if (!followed) return definition.position || null;
+        if (!entityPrompts || (followed.kind === "player" && followed.id === Number(player.id))) return null;
+        // A scan measures every player against every followed entity; the host lists a kind's entities on each
+        // resolve, so a scan resolves each entity once.
+        const key = `${followed.kind}:${followed.id}`;
+        let found: ReturnType<InteractEntities["resolve"]> = null;
+        if (scanResolved?.has(key)) found = scanResolved.get(key) || null;
+        else {
+            try { found = dependencies.entities?.resolve(followed.kind, followed.id) || null; }
+            catch (_) { found = null; }
+            scanResolved?.set(key, found);
+        }
+        const position = found?.position;
+        if (!position || ![position.x, position.y, position.z].every((value) => Number.isFinite(Number(value)))) return null;
+        if (Number(found?.virtualWorld || 0) !== Number(player.virtualWorld || 0)) return null;
+        return { x: Number(position.x), y: Number(position.y), z: Number(position.z) };
+    }
+
     function snapshot(player: P) {
         const virtualWorld = Number(player.virtualWorld || 0);
         const outlines = outlined.has(player.id);
         return {
             revision,
             ...(outlines ? { outlines } : {}),
+            ...(dependencies.swallowKey === false ? { swallowKey: false } : {}),
             interactions: [...interactions.values()]
                 .filter((definition) => definition.virtualWorld === undefined || definition.virtualWorld === virtualWorld)
-                .filter((definition) => matchesContext(player, definition))
+                .filter((definition) => followable(definition) && matchesContext(player, definition))
+                .filter((definition) => !(definition.entity?.kind === "player" && definition.entity.id === Number(player.id)))
                 .map((definition) => outlines ? { ...publicZone(definition), radius: definition.radius } : publicZone(definition)),
         };
     }
 
     function sync(player: P): boolean {
-        playerId(player);
+        const owner = playerId(player);
+        if (entityPrompts) resendNearby.add(owner);
         return emit(player, "hmp-interact:snapshot", snapshot(player));
     }
 
@@ -128,10 +166,13 @@ function createInteractService<P extends HmpInteractPlayer>(dependencies: Intera
     }
 
     function publish(definition: HmpInteractionDefinition<P>): void {
+        // A prop and a character stand at a fixed position; a moving interaction never takes either.
+        const at = definition.position;
+        if (!at) return;
         const object = definition.object;
         if (object && dependencies.worldObjects) {
             const created = dependencies.worldObjects.create(worldObjectKey(definition.id), object.model, {
-                ...definition.position,
+                ...at,
                 pitch: object.pitch,
                 yaw: object.yaw,
                 roll: object.roll,
@@ -153,7 +194,7 @@ function createInteractService<P extends HmpInteractPlayer>(dependencies: Intera
             fits(characters, character, definition.id);
             // The optional nameplate sits at player-nameplate height, independent of the chest-level prompt.
             const created = characters.create(worldObjectKey(definition.id), character.characterId, {
-                ...definition.position,
+                ...at,
                 yaw: character.yaw,
                 scale: character.scale,
                 label: character.label,
@@ -177,6 +218,10 @@ function createInteractService<P extends HmpInteractPlayer>(dependencies: Intera
     function register(raw: HmpInteractionDefinition<P>): () => boolean {
         if (stopped) throw new Error("hmp-interact is stopped");
         const definition = normalizeInteraction(raw);
+        if (definition.entity && !entityPrompts && !warnedEntities) {
+            warnedEntities = true;
+            logger.warn(`[hmp-interact] '${definition.id}' follows an entity, but moving interactions are off on this server; it stays inert`);
+        }
         const existing = interactions.get(definition.id);
         if (existing && existing.resource !== definition.resource) {
             throw new Error(`interaction '${definition.id}' is already owned by '${existing.resource}'`);
@@ -192,6 +237,7 @@ function createInteractService<P extends HmpInteractPlayer>(dependencies: Intera
         }
         interactions.set(definition.id, definition);
         revision++;
+        scheduleEntities();
         broadcast();
         let registered = true;
         return () => {
@@ -209,6 +255,8 @@ function createInteractService<P extends HmpInteractPlayer>(dependencies: Intera
         if (owns(definition)) unpublish(definition);
         lockedInteractions.delete(id);
         seats.delete(id);
+        for (const reported of nearby.values()) reported.delete(id);
+        scheduleEntities();
         for (const key of [...cooldowns.keys()]) if (key.includes(`:${id}:`)) cooldowns.delete(key);
         revision++;
         broadcast();
@@ -225,7 +273,8 @@ function createInteractService<P extends HmpInteractPlayer>(dependencies: Intera
 
     function contextFor(player: P, definition: HmpInteractionDefinition<P>, option: HmpInteractionOption<P> | null): HmpInteractionContext<P> {
         const character = core.characters.active(player) as HmpInteractionContext<P>["character"];
-        return { player, character, interaction: definition, option, distance: distance(player.position, definition.position) };
+        const anchor = anchorOf(player, definition);
+        return { player, character, interaction: definition, option, distance: anchor ? distance(player.position, anchor) : Number.POSITIVE_INFINITY };
     }
 
     async function gate(requirements: HmpInteractionRequirements<P> | undefined, context: HmpInteractionContext<P>): Promise<GateResult> {
@@ -253,7 +302,10 @@ function createInteractService<P extends HmpInteractPlayer>(dependencies: Intera
         if (!player.position || ![player.position.x, player.position.y, player.position.z].every((value) => Number.isFinite(Number(value)))) return null;
         if (definition.virtualWorld !== undefined && Number(player.virtualWorld || 0) !== definition.virtualWorld) return null;
         if (!matchesContext(player, definition)) return null;
-        const measured = distance(player.position, definition.position);
+        // A moving interaction is measured from where its entity is on the server now, never from the client.
+        const anchor = anchorOf(player, definition);
+        if (!anchor) return null;
+        const measured = distance(player.position, anchor);
         return measured <= (definition.radius || 250) ? measured : null;
     }
 
@@ -371,6 +423,56 @@ function createInteractService<P extends HmpInteractPlayer>(dependencies: Intera
         }
     }
 
+    /** Sends a player the moving interactions within their prompt distance when the set, or a distance by 50 cm, changes. */
+    function scanEntities(): number {
+        if (stopped || !entityPrompts) return 0;
+        const followed = [...interactions.values()].filter((definition) => definition.entity);
+        scanResolved = new Map();
+        try { return scanPlayers(followed); }
+        finally { scanResolved = null; }
+    }
+
+    function scanPlayers(followed: HmpInteractionDefinition<P>[]): number {
+        let sent = 0;
+        for (const player of dependencies.players()) {
+            const owner = Number(player?.id);
+            if (!Number.isSafeInteger(owner)) continue;
+            const current = new Map<string, number>();
+            const virtualWorld = Number(player.virtualWorld || 0);
+            for (const definition of followed) {
+                if (definition.virtualWorld !== undefined && definition.virtualWorld !== virtualWorld) continue;
+                if (!player.position || !matchesContext(player, definition)) continue;
+                const anchor = anchorOf(player, definition);
+                if (!anchor) continue;
+                const measured = distance(player.position, anchor);
+                if (Number.isFinite(measured) && measured <= (definition.promptDistance || definition.radius || 250)) current.set(definition.id, Math.round(measured));
+            }
+            const previous = nearby.get(owner) || new Map<string, number>();
+            const changed = resendNearby.delete(owner)
+                || current.size !== previous.size
+                || [...current].some(([id, measured]) => !previous.has(id) || Math.abs((previous.get(id) || 0) - measured) >= 50);
+            if (!changed) continue;
+            if (current.size) nearby.set(owner, current);
+            else nearby.delete(owner);
+            if (emit(player, "hmp-interact:near", { revision, near: [...current].map(([id, measured]) => ({ id, distance: measured })) })) sent++;
+        }
+        return sent;
+    }
+
+    /** Runs the scan only while a moving interaction is registered, so a server without one keeps no timer. */
+    function scheduleEntities(): void {
+        const wanted = !stopped && entityPrompts && [...interactions.values()].some((definition) => definition.entity);
+        if (wanted && entityTimer === undefined && dependencies.timers) {
+            entityTimer = dependencies.timers.setInterval(() => {
+                try { scanEntities(); }
+                catch (error) { logger.error("[hmp-interact] moving interaction scan failed", error); }
+            }, Math.min(2000, Math.max(100, Math.trunc(Number(dependencies.entityScanMs) || 250))));
+        } else if (!wanted && entityTimer !== undefined) {
+            dependencies.timers?.clearInterval(entityTimer);
+            entityTimer = undefined;
+        }
+    }
+
     function disconnect(player: P): boolean {
         const owner = playerId(player);
         activePlayers.delete(owner);
@@ -378,12 +480,15 @@ function createInteractService<P extends HmpInteractPlayer>(dependencies: Intera
         for (const key of [...cooldowns.keys()]) if (key.startsWith(`${owner}:`)) cooldowns.delete(key);
         for (const [id, occupant] of seats) if (occupant === owner) seats.delete(id);
         outlined.delete(owner);
+        nearby.delete(owner);
+        resendNearby.delete(owner);
         return true;
     }
 
     function stop(): number {
         if (stopped) return 0;
         stopped = true;
+        scheduleEntities();
         const count = interactions.size;
         for (const definition of interactions.values()) if (owns(definition)) unpublish(definition);
         interactions.clear();
@@ -393,6 +498,8 @@ function createInteractService<P extends HmpInteractPlayer>(dependencies: Intera
         lastTriggers.clear();
         seats.clear();
         outlined.clear();
+        nearby.clear();
+        resendNearby.clear();
         return count;
     }
 
@@ -408,6 +515,7 @@ function createInteractService<P extends HmpInteractPlayer>(dependencies: Intera
         disconnect,
         stand,
         setOutlines,
+        scanEntities,
         stop,
     });
 }

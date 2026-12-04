@@ -206,8 +206,77 @@ export interface HmpSpellCastReport<P = HmpSpellPlayer> {
     /** Whether the resolved policy unlocks `lockId` for the caster. */
     entitled: boolean;
     advisory: true;
-    /** Server-defined spells only, from the host's playerSpellCast: the aim's world yaw in degrees and the wand tip as the cast began. */
-    cast?: { aimYaw: number; wand: { x: number; y: number; z: number } };
+    /**
+     * Server-defined spells only, from the host's playerSpellCast: the aim's world yaw in degrees and the wand tip as the cast
+     * began. `target` (ArcaneMP 1.16 or newer) is what the game aimed at, after the server's target check.
+     */
+    cast?: {
+        aimYaw: number;
+        wand: { x: number; y: number; z: number };
+        target?: { kind: HogwartsMpSpellCastTarget["kind"]; id: number | null; point: { x: number; y: number; z: number } } | null;
+    };
+    receivedAt: string;
+}
+
+/** Why the server refused a reported cast. */
+export type HmpSpellCastRefusal = "casting-locked" | "target-missing" | "target-world" | "target-hidden" | "target-range";
+
+/** The `hmp:spells:cast-refused` payload: a reported cast the server would not count, so no `hmp:spells:cast` follows. */
+export interface HmpSpellCastRefusedReport<P = HmpSpellPlayer> {
+    player: P;
+    spell: string;
+    name: string;
+    reason: HmpSpellCastRefusal;
+    receivedAt: string;
+}
+
+export interface HmpSpellCastingLockOptions {
+    /** The owning resource; its locks go when it stops. */
+    resource: string;
+    /** Several locks of one resource stay apart by id. Default `"default"`. */
+    id?: string;
+    /** Also hold aim mode off. Default true. */
+    aim?: boolean;
+    reason?: string;
+}
+
+export interface HmpSpellCastingLockInfo {
+    resource: string;
+    id: string;
+    aim: boolean;
+    reason: string;
+    since: string;
+}
+
+/** What a client holds: casting off while any lock stands, aim off while any of them takes aim too. */
+export interface HmpSpellCastingState {
+    casting: boolean;
+    aim: boolean;
+}
+
+export interface HmpSpellCastingApi<P = HmpSpellPlayer> {
+    /** False when `castingLock.enabled` is off or hmp-spells stopped; every lock is refused then. */
+    enabled(): boolean;
+    /** Adds or updates this owner's lock; true when it changed anything. */
+    lock(player: P, options: HmpSpellCastingLockOptions): boolean;
+    /** Drops only this owner's lock; true when it held one. */
+    unlock(player: P, resource: string, id?: string): boolean;
+    /** Drops every lock the resource holds, on every player. */
+    clear(resource: string): number;
+    list(player: P): HmpSpellCastingLockInfo[];
+    isLocked(player: P): boolean;
+    state(player: P): HmpSpellCastingState;
+}
+
+/** The `hmp:spells:incantation` payload: a spoken incantation the server mapped to a spell the caster's policy unlocks. Still the client's word. */
+export interface HmpSpellIncantationReport<P = HmpSpellPlayer> {
+    player: P;
+    character: HmpCoreCharacter | null;
+    /** The incantation id the client heard: the spell's gameplay name. */
+    id: string;
+    name: string;
+    lockId: string;
+    advisory: true;
     receivedAt: string;
 }
 
@@ -303,6 +372,7 @@ export interface HmpSpellsStatus {
     providers: number;
     definitions: number;
     syncedPlayers: number;
+    castingLocks: number;
     uptimeMs: number;
 }
 
@@ -315,5 +385,6 @@ export interface HmpSpellsServer<P = HmpSpellPlayer> {
     grants: HmpSpellGrantsApi<P>;
     lessons: HmpSpellLessonsApi<P>;
     loadouts: HmpSpellLoadoutsApi<P>;
+    casting: HmpSpellCastingApi<P>;
     status(): HmpSpellsStatus;
 }
