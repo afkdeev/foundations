@@ -5,6 +5,8 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-04
+
 ### Added
 
 - `hmp-admin` stops the game's ambience. `/silence` (or **Stop ambience** in the environment menu)
@@ -241,6 +243,8 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 
 ### Changed
 
+- Set the pack, all thirty resources, all five gamemodes, and internal dependency pins to lockstep version
+  `0.13.0`.
 - `hmp-loot` runs on ArcaneMP `1.16`, which removed `World.suppressLoot` and `World.lootSuppressed`. The
   moonstones and foragables in `suppressGameLoot` go through `World.setLootPolicy`, as on HogwartsMP `1.11` or
   newer. The host can no longer take the game's chests and coin pouches away, so `hmp-loot` gains a client
@@ -1286,6 +1290,7 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 - The initial admin resource focuses on moderation and corrective operations; spectate, noclip, and
   god mode are not included.
 
+[0.13.0]: https://github.com/arcane-mp/foundations/releases/tag/v0.13.0
 [0.12.0]: https://github.com/hogwarts-mp/foundations/releases/tag/v0.12.0
 [0.11.1]: https://github.com/hogwarts-mp/foundations/releases/tag/v0.11.1
 [0.11.0]: https://github.com/hogwarts-mp/foundations/releases/tag/v0.11.0
