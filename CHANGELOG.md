@@ -5,8 +5,6 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 
 ## [Unreleased]
 
-## [0.13.0] - 2026-12-04
-
 ### Added
 
 - `hmp-audio` lets each player turn voice chat up and down. Voice chat plays outside the game's sound
@@ -19,8 +17,13 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
   once per account, and writes an account at most once every 5 seconds, dropping unchanged values; a
   change still waiting is written when hmp-audio stops. The keys and the volume go out when the client is
   ready, when its loading screen ends and when a character loads; the client binds the keys once.
-  `voiceVolume.enabled: false` turns the feature off for the whole server: no keys are sent or bound. A key the host does not know is skipped with a warning, the other
-  still works; a host without `Voice`, `Web` or `Key` leaves it off.
+  `voiceVolume.enabled: false` turns the feature off for the whole server: no keys are sent or bound.
+  A key the host does not know is skipped with a warning, the other still works; a host without `Voice`,
+  `Web` or `Key` leaves it off.
+
+## [0.13.0] - 2026-12-04
+
+### Added
 
 - `hmp-admin` stops the game's ambience. `/silence` (or **Stop ambience** in the environment menu)
   stops every sound playing at that moment for the players in the admin's room, matched on map, region
