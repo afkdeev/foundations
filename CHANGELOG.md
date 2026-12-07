@@ -20,6 +20,10 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
   `voiceVolume.enabled: false` turns the feature off for the whole server: no keys are sent or bound.
   A key the host does not know is skipped with a warning, the other still works; a host without `Voice`,
   `Web` or `Key` leaves it off.
+- `hmp-interact` takes its player-facing texts from `messages` in `data/hmp-interact.json`, so a server can
+  translate them: the **Stand up** prompt, the notices for a taken seat, an interaction in use, a cooldown
+  (`{seconds}`), a missing character, group or item (`{amount}`, `{item}`), and an unavailable or failed
+  interaction. A text left out or empty stays English, so a server that sets none sees no change.
 
 ## [0.13.0] - 2026-12-04
 
