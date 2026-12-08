@@ -25,6 +25,14 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
   (`{seconds}`), a missing character, group or item (`{amount}`, `{item}`), and an unavailable or failed
   interaction. A text left out or empty stays English, so a server that sets none sees no change.
 
+### Fixed
+
+- `hmp-inventory` uses the item a player picks in the inventory screen. The host hands `onClient` handlers
+  the payload already parsed, and the use handler parsed it again as JSON text, which failed on the object
+  and left an empty target: every pick from the screen fell through to custom slot `NaN` and answered
+  "That slot is empty", native potions included. The handler now reads an object as it is and still
+  parses a string.
+
 ## [0.13.0] - 2026-12-04
 
 ### Added
