@@ -47,6 +47,12 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
   Changes and clears to those systems were never sent, but the snapshot carried every system, so each
   joining client received the racing tracks and records, expeditions and their records, the gauntlet
   board and the common room holds, data the README says is never pushed to clients.
+- `hmp-core` raises `hmp:groups:changed` only when a group set changes something. `hmp-houses` and
+  `hmp-jobs` set a character's groups again on every load, and each set wrote the row and raised the
+  event even when the grade and metadata were already the same. `hmp-doors` and `hmp-spells` answer the
+  event by resolving every online player again (three and four queries each), so every join cost a few
+  queries per online player and a full server rejoining after a restart grew with the square of the
+  player count. A set that matches the stored group now writes nothing and raises nothing.
 
 ## [0.13.0] - 2026-12-04
 
