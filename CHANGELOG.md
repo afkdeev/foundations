@@ -24,6 +24,13 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
   translate them: the **Stand up** prompt, the notices for a taken seat, an interaction in use, a cooldown
   (`{seconds}`), a missing character, group or item (`{amount}`, `{item}`), and an unavailable or failed
   interaction. A text left out or empty stays English, so a server that sets none sees no change.
+- `hmp-houses` can show the House Cup on the Reception Hall hourglasses. The host keeps one set of house
+  standings for every player and fills the hourglasses to it, but `hmp-houses` never set it, so the
+  hourglasses showed whatever the game's own class and quest awards had added, as each client reported
+  them, and none of the ledger. `hourglasses` (off by default, `HMP_HOUSES_HOURGLASSES`) is opt-in: when on
+  it sets the standings to the ledger at start and after every completed or recovered transaction, clamped
+  to the host's `-1000000` to `1000000`, and refuses the game's awards. Off, nothing changes; a host without
+  `HousePoints` skips it. The hourglasses keep the last ledger standings after `hmp-houses` stops.
 
 ### Fixed
 
