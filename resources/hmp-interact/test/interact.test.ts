@@ -7,7 +7,7 @@ import serviceModule = require("../server/service");
 import clientModule = require("../client/interact");
 import type { HmpInteractPlayer, HmpInteractionDefinition } from "../types";
 
-const { normalizeInteraction } = normalizeModule;
+const { normalizeInteraction, publicZone } = normalizeModule;
 const { loadConfig } = configModule;
 const { DEFAULT_MESSAGES, fillMessage, normalizeMessages } = messagesModule;
 const { createInteractService } = serviceModule;
@@ -928,4 +928,23 @@ test("players get the configured messages, and the stand-up text travels only wh
     assert.strictEqual(await german.use({ requirements: { allow: () => "Own reason" } }), "Own reason");
     assert.strictEqual(await german.use({ handler() { throw new Error("broken"); } }), "Fehlgeschlagen.");
     assert.strictEqual(await german.use({ cooldownMs: 5000 }, 2), "Noch 4 Sekunden.");
+});
+
+test("passes a registered prompt font from the definition to the host's prompt", () => {
+    const definition = normalizeInteraction({ id: "dice", resource: "rp", label: "\u0431\u0440\u043e\u0441\u0438\u0442\u044c", position: { x: 0, y: 0, z: 0 }, radius: 200, font: "Cyrillic", handler() {} });
+    assert.strictEqual(publicZone(definition).font, "Cyrillic");
+    assert.ok(!("font" in publicZone(normalizeInteraction({ id: "plain", resource: "rp", label: "Read", position: { x: 0, y: 0, z: 0 }, handler() {} }))), "no font, no key");
+    const prompts: unknown[][] = [];
+    const client = createInteractClient({
+        events: { on() {}, emitServer() {} },
+        input: { shortcuts: { register() { return () => true; } } },
+        hud: { showPrompt: (...args) => prompts.push(args), hidePrompt() {} },
+        localPlayer: { getPosition: () => ({ x: 0, y: 0, z: 0 }) },
+        game: { areControlsLocked: () => false },
+        timers: { setInterval: () => 99 as unknown as ReturnType<typeof setInterval>, clearInterval() {} },
+    });
+    client.receiveSnapshot({ revision: 1, interactions: [publicZone(definition)] });
+    client.scan();
+    assert.deepStrictEqual(prompts.at(-1), ["F", definition.label, 0, 0, 100, "Cyrillic"]);
+    client.stop();
 });

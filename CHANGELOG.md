@@ -7,6 +7,9 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 
 ### Added
 
+- `hmp-interact` takes a `font` in `Interact.register`: a family a client resource registered with
+  `Fonts.register`, passed to `Hud.showPrompt`/`showPromptOn` so a label in a script the prompt's own
+  font lacks, such as Cyrillic, keeps the native prompt look. A host whose prompts take no font ignores it.
 - `hmp-audio` lets each player turn voice chat up and down. Voice chat plays outside the game's sound
   engine, so the game's volume settings never reach it: two keys, `voiceVolume.upKey` and `downKey` in
   `data/hmp-audio.json` (Page Up and Page Down by default), move `Voice.setVolume` by `voiceVolume.step`

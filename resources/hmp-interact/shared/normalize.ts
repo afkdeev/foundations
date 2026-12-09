@@ -233,6 +233,7 @@ function normalizeInteraction<P>(raw: HmpInteractionDefinition<P>): HmpInteracti
         // A character's prompt is a "press F here" cue at chest height; a bare zone keeps the taller default.
         promptOffsetZ: finite(raw.promptOffsetZ, follows ? ENTITY_PROMPT_HEIGHT : raw.character ? 40 : 100, -1000, 5000),
         priority: Math.trunc(finite(raw.priority, 0, -100000, 100000)),
+        font: clean(raw.font, 64) || undefined,
         virtualWorld: raw.virtualWorld === undefined ? undefined : Math.trunc(finite(raw.virtualWorld, 0, 0, 2147483647)),
         areaId: clean(raw.areaId, 128) || undefined,
         regionId: clean(raw.regionId, 128) || undefined,
@@ -256,6 +257,7 @@ function publicZone<P>(definition: HmpInteractionDefinition<P>) {
         promptDistance: definition.promptDistance || definition.radius || 250,
         promptOffsetZ: definition.promptOffsetZ ?? 100,
         priority: definition.priority || 0,
+        ...(definition.font ? { font: definition.font } : {}),
     };
 }
 

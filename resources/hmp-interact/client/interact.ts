@@ -17,9 +17,9 @@ interface ClientInput {
 }
 
 interface ClientHud {
-    showPrompt(key: string, label: string, x: number, y: number, z: number): void;
+    showPrompt(key: string, label: string, x: number, y: number, z: number, font?: string): void;
     /** ArcaneMP 1.16 or newer; without it a moving interaction never prompts on this client. */
-    showPromptOn?(entityKind: HmpInteractionEntityKind, networkId: number, key: string, label: string, heightCm?: number): boolean;
+    showPromptOn?(entityKind: HmpInteractionEntityKind, networkId: number, key: string, label: string, heightCm?: number, font?: string): boolean;
     hidePrompt(): void;
 }
 
@@ -94,7 +94,13 @@ function entityZone(raw: unknown): HmpInteractionClientEntityZone | null {
         promptDistance,
         promptOffsetZ: Number.isFinite(Number(value.promptOffsetZ)) ? Number(value.promptOffsetZ) : 110,
         priority: Number.isFinite(Number(value.priority)) ? Number(value.priority) : 0,
+        ...font(value),
     };
+}
+
+/** The registered family a zone's prompt draws in; absent when the server sent none. */
+function font(value: Record<string, unknown>): { font?: string } {
+    return typeof value.font === "string" && value.font ? { font: value.font.slice(0, 64) } : {};
 }
 
 function zone(raw: unknown): HmpInteractionClientZone | null {
@@ -115,6 +121,7 @@ function zone(raw: unknown): HmpInteractionClientZone | null {
         promptOffsetZ: Number.isFinite(Number(value.promptOffsetZ)) ? Number(value.promptOffsetZ) : 100,
         priority: Number.isFinite(Number(value.priority)) ? Number(value.priority) : 0,
         ...(Number.isFinite(radius) && radius > 0 ? { radius } : {}),
+        ...font(value),
     };
 }
 
@@ -216,19 +223,27 @@ function createInteractClient(options: {
     /** Shows the prompt for a zone unless it already shows; false when a followed entity has no body here. */
     function show(current: HmpInteractionClientZone | HmpInteractionClientEntityZone, label: string): boolean {
         if ("entity" in current) {
-            const signature = `${current.id}\0${label}\0${current.entity.kind}\0${current.entity.id}\0${current.promptOffsetZ}`;
+            const signature = `${current.id}\0${label}\0${current.entity.kind}\0${current.entity.id}\0${current.promptOffsetZ}\0${current.font || ""}`;
             if (signature === promptSignature) return true;
             let shown = false;
-            try { shown = options.hud.showPromptOn?.(current.entity.kind, current.entity.id, "F", label, current.promptOffsetZ) === true; }
+            // A host without the font parameter ignores the extra argument and keeps its own font.
+            const { kind, id } = current.entity;
+            try {
+                shown = (current.font
+                    ? options.hud.showPromptOn?.(kind, id, "F", label, current.promptOffsetZ, current.font)
+                    : options.hud.showPromptOn?.(kind, id, "F", label, current.promptOffsetZ)) === true;
+            }
             catch (_) { /* the body left between the server's report and this frame */ }
             if (!shown) return false;
             promptSignature = signature;
             return true;
         }
-        const signature = `${current.id}\0${label}\0${current.position.x}\0${current.position.y}\0${current.position.z}\0${current.promptOffsetZ}`;
+        const signature = `${current.id}\0${label}\0${current.position.x}\0${current.position.y}\0${current.position.z}\0${current.promptOffsetZ}\0${current.font || ""}`;
         if (signature !== promptSignature) {
             promptSignature = signature;
-            options.hud.showPrompt("F", label, current.position.x, current.position.y, current.position.z + current.promptOffsetZ);
+            const z = current.position.z + current.promptOffsetZ;
+            if (current.font) options.hud.showPrompt("F", label, current.position.x, current.position.y, z, current.font);
+            else options.hud.showPrompt("F", label, current.position.x, current.position.y, z);
         }
         return true;
     }

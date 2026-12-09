@@ -149,6 +149,8 @@ export interface HmpInteractionDefinition<P = HmpInteractPlayer> {
     promptDistance?: number;
     /** Vertical prompt offset in centimetres: from `position`, or above an `entity`'s origin (default 110). */
     promptOffsetZ?: number;
+    /** A font family a client resource registered with `Fonts.register`, for a label the default prompt font cannot draw (e.g. Cyrillic); the prompt's own font when omitted, or not registered on that client; a host whose `Hud` prompts take no font ignores it. */
+    font?: string;
     priority?: number;
     virtualWorld?: number;
     /** Game coordinate-space scope. Matching is case-insensitive. */
@@ -177,6 +179,7 @@ export interface HmpInteractionClientZone {
     promptDistance: number;
     promptOffsetZ: number;
     priority: number;
+    font?: string;
     /** Activation radius, sent only to a player with the closed-test zone outlines on. */
     radius?: number;
 }
@@ -190,6 +193,7 @@ export interface HmpInteractionClientEntityZone {
     /** Height above the entity's origin. */
     promptOffsetZ: number;
     priority: number;
+    font?: string;
 }
 
 export interface HmpInteractStatus {

@@ -310,6 +310,9 @@ for them and cannot send their trigger; fixed zones work as before.
   interaction counts at the server's last measured distance; one whose body this client does not draw is
   skipped for the next.
 - `promptDistance` is clamped to `radius`, so the prompt is never shown outside the legal range.
+- `font` names a family a client resource registered with `Fonts.register`, for labels the default
+  prompt font cannot draw, such as Cyrillic. Omitted or not registered on that client, the prompt
+  keeps its own font; a host whose `Hud.showPrompt` takes no font ignores it.
 - `exclusive: true` permits only one player in the handler/progress flow at a time.
 - A player can have only one active interaction flow at a time.
 - Cooldowns are scoped to player + interaction + option and begin after successful execution.
