@@ -51,6 +51,13 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 
 ### Fixed
 
+- `hmp-houses` and `hmp-progression` announce a ledger transaction once. Two calls with the same
+  reference that both read it pending, or a `recover` racing the award, applied the points once but both
+  raised `hmp:houses:points` or `hmp:progression:changed`, so a listener counted the award twice. The
+  repository now tells the caller whether it was the one that completed the transaction, and only that
+  caller announces it. `hmp-progression`'s `recover` now raises `hmp:progression:changed` when it completes
+  a pending reward, as `hmp-houses` already did for points, so the award is not left unannounced when the
+  recover wins the race.
 - `hmp-progression`, `hmp-houses` and `hmp-emotes` start again after a failed start. Each kept the first
   start's promise, rejected or not, so a database that was not ready yet when the resource started (or a
   migration that failed once) left every later call failing with the same error until the resource was
