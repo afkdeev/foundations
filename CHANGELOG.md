@@ -51,6 +51,11 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 
 ### Fixed
 
+- `hmp-jobs` keeps a player on duty when a character switch is refused. It clocked the player out while
+  answering `hmp:character:may-switch`, before it could know whether another handler, such as `hmp-banking`
+  during an operation, refused the switch; the player then stayed on the same character but off duty, out
+  of duty-only payroll and staffed counters. A switch that goes ahead still clocks out, on
+  `hmp:character:unloading`.
 - `hmp-gauntlet` lets only the run's host stop it. `/gauntlet stop` ended the server's one run for
   whoever typed it, so any player, in the party or not, could cancel another party's run, clear its
   enemies and keep its score off the board. Another player's stop now leaves the run going and tells
