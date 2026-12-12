@@ -37,6 +37,10 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 
 ### Fixed
 
+- `hmp-activities` no longer lets a player join an unlisted or private session through its chat command.
+  `/activities join` searched every session by id or prefix, so any player could enter a session the README
+  keeps for trusted server code, and `status`, `leave`, `cancel` and the others could look up sessions the
+  player was not in. `join` now finds public sessions only, and the other actions only the player's own.
 - `hmp-ui` finishes a progress bar only once its duration has passed. The server took any `true` from the
   client as done, so a modified client could answer a progress request at once and skip every timed
   action built on it, such as an `hmp-interact` interaction with `progress`. A completion that arrives
