@@ -7,6 +7,11 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 
 ### Added
 
+- `hmp-doors` rules the Arithmancy doors as the gate kind `arithmancyDoor`, which ArcaneMP `1.17` added
+  to `Gates`: an `allow` with `"gates": "*"`, `"kind": "arithmancyDoor"` and `"open": true` opens them and
+  skips the puzzle, and `/doors gates` lists them. A kindless `"gates": "*"` rule now covers them too, as the README
+  already promised for every kind. An older client refuses the kind in `setPolicy`, so hmp-doors sends it
+  the rest of the policy without it, and that client leaves its Arithmancy doors to the game.
 - `hmp-interact` takes a `font` in `Interact.register`: a family a client resource registered with
   `Fonts.register`, passed to `Hud.showPrompt`/`showPromptOn` so a label in a script the prompt's own
   font lacks, such as Cyrillic, keeps the native prompt look. A host whose prompts take no font ignores it.
@@ -41,6 +46,33 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
   whoever typed it, so any player, in the party or not, could cancel another party's run, clear its
   enemies and keep its score off the board. Another player's stop now leaves the run going and tells
   them only the host can stop it; the activity's leader stays the host, as before.
+- `hmp-jobs` pays a salary when it is due on every database time zone. Payroll read `last_paid_at` as the
+  text the driver returns, which is in the database session's time zone, and parsed it in the server
+  process's own; when the two differed, as with a database in UTC and a server in Europe, salaries came
+  an hour or more early or late. The repository now reads `UNIX_TIMESTAMP(last_paid_at)`, the stored
+  instant, the same way `hmp-houses` counts its windows on the database clock.
+- `hmp-admin` timed bans last as long as they were set for. The end was a JS `Date` sent as UTC text, which
+  MySQL reads in the session time zone, while the active-ban check compares it with `CURRENT_TIMESTAMP`; on
+  a database not running in UTC every timed ban was off by that offset, so on a UTC+3 host a ban of up to
+  three hours never took effect. The end is now counted in SQL from `CURRENT_TIMESTAMP`.
+- `hmp-audio` saves the voice volume a player sets with the volume keys. The host hands `onClient`
+  handlers the payload already parsed, and the server parsed it again as JSON text, which failed on the
+  object: no volume was ever written, so every player started at the default again on each join. The
+  handler now reads an object as it is and still parses a string.
+- `hmp-activities` no longer lets a player join an unlisted or private session through its chat command.
+  `/activities join` searched every session by id or prefix, so any player could enter a session the README
+  keeps for trusted server code, and `status`, `leave`, `cancel` and the others could look up sessions the
+  player was not in. `join` now finds public sessions only, and the other actions only the player's own.
+- `hmp-ui` finishes a progress bar only once its duration has passed. The server took any `true` from the
+  client as done, so a modified client could answer a progress request at once and skip every timed
+  action built on it, such as an `hmp-interact` interaction with `progress`. A completion that arrives
+  sooner than the duration after the request was sent is now treated as a cancel and logged.
+- `hmp-core` gives no session to a player who leaves while the duplicate-session check is still running.
+  With `replace-old` the old session's teardown yields, and with `allow-group` the account group lookup
+  does; the player's disconnect found no session yet, and the connection then went on to store one and raise
+  `hmp:session:ready` for a player who was gone. That session was never removed, and a later player given
+  the same id took it over, with another account. The connection now stops once the player has left.
+
 - `hmp-inventory` uses the item a player picks in the inventory screen. The host hands `onClient` handlers
   the payload already parsed, and the use handler parsed it again as JSON text, which failed on the object
   and left an empty target: every pick from the screen fell through to custom slot `NaN` and answered
