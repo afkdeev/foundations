@@ -73,8 +73,9 @@ async function sendVoiceVolume(player: HmpAudioPlayer): Promise<void> {
 
 Events.onClient("hmp-audio:voice-volume", (player: HmpAudioPlayer, raw: unknown) => {
     if (!config.voiceVolume.enabled) return;
-    let volume: unknown = null;
-    try { volume = JSON.parse(String(raw)).volume; } catch {}
+    let payload: unknown = raw;
+    if (typeof raw === "string") { try { payload = JSON.parse(raw) as unknown; } catch { payload = null; } }
+    const volume = payload && typeof payload === "object" ? (payload as { volume?: unknown }).volume : null;
     const accountId = accountIdOf(player);
     if (accountId !== null) voiceVolumes.save(accountId, volume);
 });
@@ -129,7 +130,8 @@ if (config.enableCommands) {
         if (action === "play") {
             const event = args[0];
             if (!event || !player.position) return reply(usage);
-            const range = args[1] === undefined ? undefined : Number(args[1]);
+            const range = args[1] === undefined ? undefined : Math.min(Number(args[1]), config.defaultRange);
+            audio.sounds.release(owner);
             const handle = audio.sounds.playAt(owner, event, player.position, { range });
             reply(handle ? `Playing '${audio.catalog.resolve(event)}' at your position as ${handle}.` : `The engine refused '${audio.catalog.resolve(event)}'.`);
             return;

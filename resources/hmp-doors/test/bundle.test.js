@@ -48,6 +48,19 @@ void (async () => {
     assert.deepStrictEqual([...serverExports.keys()], ["policy", "grants", "status"]);
     assert.ok(serverHandlers.has("client:hmp-doors:ready"));
     assert.ok(serverHandlers.has("hmp:groups:changed"));
+    const synced = [];
+    const owner = { id: 2, nickname: "Owner", emit: (name) => { if (name === "hmp-doors:policy") synced.push(2); } };
+    const other = { id: 3, nickname: "Other", emit: (name) => { if (name === "hmp-doors:policy") synced.push(3); } };
+    core.sessions.all = () => [{ player: owner, playerId: 2, account: { id: 20 }, character: { id: 200 } }, { player: other, playerId: 3, account: { id: 30 }, character: { id: 300 } }];
+    const everyone = global.PlayerManager.getAll;
+    global.PlayerManager.getAll = () => [owner, other];
+    const groupsChanged = async (change) => { synced.length = 0; serverHandlers.get("hmp:groups:changed")(change); await new Promise((resolve) => setImmediate(resolve)); return [...synced].sort(); };
+    assert.deepStrictEqual(await groupsChanged({ action: "set", ownerId: 200, group: { scope: "character", key: "auror", grade: 1 } }), [2], "a character group change syncs its character");
+    assert.deepStrictEqual(await groupsChanged({ action: "remove", scope: "account", ownerId: 30, key: "admin" }), [3], "an account group removal syncs its account");
+    assert.deepStrictEqual(await groupsChanged({ action: "set", ownerId: 999, group: { scope: "character", key: "auror", grade: 1 } }), [], "a change for nobody online syncs nobody");
+    assert.deepStrictEqual(await groupsChanged(undefined), [2, 3], "a change that names nobody syncs everyone");
+    global.PlayerManager.getAll = everyone;
+    delete core.sessions.all;
     assert.ok(serverHandlers.has("doorUnlockRequest"));
     assert.strictEqual(warnings.length, 3);
     assert.match(await command("gateset", "open", "BP_Smoke_Gate"), /needs a HogwartsMP host with the server Gates builtin/);
@@ -120,8 +133,13 @@ void (async () => {
         unlockNearby: () => 0, setOpen: () => true, setPolicy() {}, setLocked: () => 1,
     };
     const gatePolicies = [];
+    let olderHost = false;
     global.Gates = {
-        setPolicy: (policy) => { gatePolicies.push(policy); return 0; },
+        setPolicy: (policy) => {
+            if (olderHost && [...(policy.unlockAll ?? []), ...(policy.openAll ?? [])].includes("arithmancyDoor")) throw new RangeError("unknown gate kind arithmancyDoor");
+            gatePolicies.push(policy);
+            return 0;
+        },
         list: () => [{ name: "BP_Smoke_Gate", cls: "BP_Portcullis_C", path: "", kind: "portcullis", dist: 400, bearing: 0, isOpen: false, isLocked: false }],
         setOpen: () => 1, setLocked: () => 1,
     };
@@ -139,6 +157,12 @@ void (async () => {
     assert.deepStrictEqual(clientEmits.map((event) => event.name), ["hmp-doors:ready"]);
     clientHandlers.get("hmp-doors:policy")({ unlockAll: true, unlockGateKinds: ["portcullis"], lockGates: ["BP_Vault_Gate"] });
     assert.deepStrictEqual(gatePolicies, [{ unlockAll: ["portcullis"], openAll: [], freezeSchedule: false, unlockGates: [], openGates: [], allExcept: [], lockGates: ["BP_Vault_Gate"] }]);
+    clientHandlers.get("hmp-doors:policy")({ unlockGateKinds: ["portcullis", "arithmancyDoor"], openGateKinds: ["arithmancyDoor"] });
+    assert.deepStrictEqual(gatePolicies.at(-1).unlockAll, ["portcullis", "arithmancyDoor"], "a 1.17 host takes the Arithmancy doors");
+    olderHost = true;
+    clientHandlers.get("hmp-doors:policy")({ unlockGateKinds: ["portcullis", "arithmancyDoor"], openGateKinds: ["arithmancyDoor"] });
+    assert.deepStrictEqual([gatePolicies.at(-1).unlockAll, gatePolicies.at(-1).openAll], [["portcullis"], []], "an older host gets the policy without them");
+    olderHost = false;
     clientHandlers.get("hmp-doors:diagnostic")(JSON.stringify({ action: "list" }));
     assert.ok(notices.includes("250cm BP_Smoke_Door [Door] Lv.2"));
     clientHandlers.get("hmp-doors:diagnostic")(JSON.stringify({ action: "gates" }));
