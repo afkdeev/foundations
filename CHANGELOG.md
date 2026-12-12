@@ -7,6 +7,11 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 
 ### Added
 
+- `hmp-doors` rules the Arithmancy doors as the gate kind `arithmancyDoor`, which ArcaneMP `1.17` added
+  to `Gates`: an `allow` with `"gates": "*"`, `"kind": "arithmancyDoor"` and `"open": true` opens them and
+  skips the puzzle, and `/doors gates` lists them. A kindless `"gates": "*"` rule now covers them too, as the README
+  already promised for every kind. An older client refuses the kind in `setPolicy`, so hmp-doors sends it
+  the rest of the policy without it, and that client leaves its Arithmancy doors to the game.
 - `hmp-interact` takes a `font` in `Interact.register`: a family a client resource registered with
   `Fonts.register`, passed to `Hud.showPrompt`/`showPromptOn` so a label in a script the prompt's own
   font lacks, such as Cyrillic, keeps the native prompt look. A host whose prompts take no font ignores it.
@@ -35,6 +40,15 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
   to the host's `-1000000` to `1000000`, and refuses the game's awards. Off, nothing changes; a host without
   `HousePoints` skips it. The hourglasses keep the last ledger standings after `hmp-houses` stops.
 
+### Changed
+
+- `hmp-doors` and `hmp-spells` re-resolve only the players a group change is about. Every
+  `hmp:groups:changed` re-resolved every online player, which reads their groups and character metadata from
+  the database and sends each a new policy; hmp-houses and hmp-jobs set groups on every character load, so a
+  wave of logins cost queries for every player online at each one. A change that names an account or a
+  character now re-resolves the sessions it names, as `hmp-blips` already does, and one that names nobody
+  still re-resolves everyone.
+
 ### Fixed
 
 - `hmp-progression`, `hmp-houses` and `hmp-emotes` start again after a failed start. Each kept the first
@@ -43,6 +57,65 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
   restarted by hand: no experience, House points, talents or emote aliases. A failed start is now tried
   again by the next call that needs it, as `hmp-core` does, and the `resourceStart` handler logs the failure
   instead of leaving an unhandled rejection.
+- `hmp-banking` checks a player's transfer access again just before a menu transfer moves money. The menu
+  checked access once, when it opened, and then waited on the account form and the confirmation; a clerk
+  whose group or grade was taken away in the meantime could still send the organization's funds. A player
+  who lost access now gets the access notice and nothing moves, as with deposits and withdrawals.
+- `hmp-audio` keeps `/audio play` to the caller's own test, as the README says. The command took any range
+  up to 10,000,000 cm from any player and kept up to `maxActivePerOwner` (128) of their sounds at once, so
+  one player could play any event for the whole server again and again. `play` now reaches no further than
+  `defaultRange` (a shorter range is kept), and a new test sound stops the caller's last one.
+- `hmp-quidditch` takes a client's aim only when it is three finite numbers that point somewhere. The
+  throw, keeper block and Beater swing handlers checked `aim.x` alone, so an aim with `y` or `z` missing
+  made the launch NaN: a batted Bludger was put back at the centre of the pitch every tick for the rest
+  of the match, and the quaffle was given a NaN velocity. A partial aim is now ignored: a throw does not
+  happen, and a block or swing uses its usual direction away from the player.
+- `hmp-duels` answers the right challenge when two are waiting. A player challenged by two others could
+  answer neither: Accept and Decline, from the prompt or typed, did nothing while more than one challenge
+  stood, until both expired. The prompt now answers the challenge from its own challenger, and a typed
+  `/duel accept` or `decline` the newest, as `/clash` already does; `duels.accept` and `decline` take an
+  optional challenger. A typed answer also closes the prompt without the prompt declining the same
+  challenge again, which logged "Challenge prompt failed" on every typed answer.
+- `hmp-business` keeps the item of an existing offer. Counter stock is kept per offer, not per item, and
+  `offers.set` (the manager screen's offer form and `/business offer` with an existing offer id) accepted a
+  new `item` for an offer that already had stock, so a manager could shelve cheap items and withdraw or sell
+  the same number of any other registered item. A different item on an existing offer is now refused with
+  `HMP_BUSINESS_OFFER`; add a new offer for it instead.
+- `hmp-jobs` keeps a player on duty when a character switch is refused. It clocked the player out while
+  answering `hmp:character:may-switch`, before it could know whether another handler, such as `hmp-banking`
+  during an operation, refused the switch; the player then stayed on the same character but off duty, out
+  of duty-only payroll and staffed counters. A switch that goes ahead still clocks out, on
+  `hmp:character:unloading`.
+- `hmp-gauntlet` lets only the run's host stop it. `/gauntlet stop` ended the server's one run for
+  whoever typed it, so any player, in the party or not, could cancel another party's run, clear its
+  enemies and keep its score off the board. Another player's stop now leaves the run going and tells
+  them only the host can stop it; the activity's leader stays the host, as before.
+- `hmp-jobs` pays a salary when it is due on every database time zone. Payroll read `last_paid_at` as the
+  text the driver returns, which is in the database session's time zone, and parsed it in the server
+  process's own; when the two differed, as with a database in UTC and a server in Europe, salaries came
+  an hour or more early or late. The repository now reads `UNIX_TIMESTAMP(last_paid_at)`, the stored
+  instant, the same way `hmp-houses` counts its windows on the database clock.
+- `hmp-admin` timed bans last as long as they were set for. The end was a JS `Date` sent as UTC text, which
+  MySQL reads in the session time zone, while the active-ban check compares it with `CURRENT_TIMESTAMP`; on
+  a database not running in UTC every timed ban was off by that offset, so on a UTC+3 host a ban of up to
+  three hours never took effect. The end is now counted in SQL from `CURRENT_TIMESTAMP`.
+- `hmp-audio` saves the voice volume a player sets with the volume keys. The host hands `onClient`
+  handlers the payload already parsed, and the server parsed it again as JSON text, which failed on the
+  object: no volume was ever written, so every player started at the default again on each join. The
+  handler now reads an object as it is and still parses a string.
+- `hmp-activities` no longer lets a player join an unlisted or private session through its chat command.
+  `/activities join` searched every session by id or prefix, so any player could enter a session the README
+  keeps for trusted server code, and `status`, `leave`, `cancel` and the others could look up sessions the
+  player was not in. `join` now finds public sessions only, and the other actions only the player's own.
+- `hmp-ui` finishes a progress bar only once its duration has passed. The server took any `true` from the
+  client as done, so a modified client could answer a progress request at once and skip every timed
+  action built on it, such as an `hmp-interact` interaction with `progress`. A completion that arrives
+  sooner than the duration after the request was sent is now treated as a cancel and logged.
+- `hmp-core` gives no session to a player who leaves while the duplicate-session check is still running.
+  With `replace-old` the old session's teardown yields, and with `allow-group` the account group lookup
+  does; the player's disconnect found no session yet, and the connection then went on to store one and raise
+  `hmp:session:ready` for a player who was gone. That session was never removed, and a later player given
+  the same id took it over, with another account. The connection now stops once the player has left.
 
 - `hmp-inventory` uses the item a player picks in the inventory screen. The host hands `onClient` handlers
   the payload already parsed, and the use handler parsed it again as JSON text, which failed on the object
