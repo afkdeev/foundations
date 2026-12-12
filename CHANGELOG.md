@@ -41,6 +41,19 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
   handlers the payload already parsed, and the server parsed it again as JSON text, which failed on the
   object: no volume was ever written, so every player started at the default again on each join. The
   handler now reads an object as it is and still parses a string.
+- `hmp-activities` no longer lets a player join an unlisted or private session through its chat command.
+  `/activities join` searched every session by id or prefix, so any player could enter a session the README
+  keeps for trusted server code, and `status`, `leave`, `cancel` and the others could look up sessions the
+  player was not in. `join` now finds public sessions only, and the other actions only the player's own.
+- `hmp-ui` finishes a progress bar only once its duration has passed. The server took any `true` from the
+  client as done, so a modified client could answer a progress request at once and skip every timed
+  action built on it, such as an `hmp-interact` interaction with `progress`. A completion that arrives
+  sooner than the duration after the request was sent is now treated as a cancel and logged.
+- `hmp-core` gives no session to a player who leaves while the duplicate-session check is still running.
+  With `replace-old` the old session's teardown yields, and with `allow-group` the account group lookup
+  does; the player's disconnect found no session yet, and the connection then went on to store one and raise
+  `hmp:session:ready` for a player who was gone. That session was never removed, and a later player given
+  the same id took it over, with another account. The connection now stops once the player has left.
 
 - `hmp-inventory` uses the item a player picks in the inventory screen. The host hands `onClient` handlers
   the payload already parsed, and the use handler parsed it again as JSON text, which failed on the object
