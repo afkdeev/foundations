@@ -42,6 +42,10 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 
 ### Fixed
 
+- `hmp-admin` timed bans last as long as they were set for. The end was a JS `Date` sent as UTC text, which
+  MySQL reads in the session time zone, while the active-ban check compares it with `CURRENT_TIMESTAMP`; on
+  a database not running in UTC every timed ban was off by that offset, so on a UTC+3 host a ban of up to
+  three hours never took effect. The end is now counted in SQL from `CURRENT_TIMESTAMP`.
 - `hmp-audio` saves the voice volume a player sets with the volume keys. The host hands `onClient`
   handlers the payload already parsed, and the server parsed it again as JSON text, which failed on the
   object: no volume was ever written, so every player started at the default again on each join. The
