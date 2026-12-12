@@ -37,6 +37,10 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 
 ### Fixed
 
+- `hmp-audio` saves the voice volume a player sets with the volume keys. The host hands `onClient`
+  handlers the payload already parsed, and the server parsed it again as JSON text, which failed on the
+  object: no volume was ever written, so every player started at the default again on each join. The
+  handler now reads an object as it is and still parses a string.
 - `hmp-activities` no longer lets a player join an unlisted or private session through its chat command.
   `/activities join` searched every session by id or prefix, so any player could enter a session the README
   keeps for trusted server code, and `status`, `leave`, `cancel` and the others could look up sessions the
