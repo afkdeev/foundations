@@ -51,6 +51,10 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 
 ### Fixed
 
+- `hmp-audio` keeps `/audio play` to the caller's own test, as the README says. The command took any range
+  up to 10,000,000 cm from any player and kept up to `maxActivePerOwner` (128) of their sounds at once, so
+  one player could play any event for the whole server again and again. `play` now reaches no further than
+  `defaultRange` (a shorter range is kept), and a new test sound stops the caller's last one.
 - `hmp-quidditch` takes a client's aim only when it is three finite numbers that point somewhere. The
   throw, keeper block and Beater swing handlers checked `aim.x` alone, so an aim with `y` or `z` missing
   made the launch NaN: a batted Bludger was put back at the centre of the pitch every tick for the rest
