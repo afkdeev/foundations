@@ -51,6 +51,12 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 
 ### Fixed
 
+- `hmp-duels` answers the right challenge when two are waiting. A player challenged by two others could
+  answer neither: Accept and Decline, from the prompt or typed, did nothing while more than one challenge
+  stood, until both expired. The prompt now answers the challenge from its own challenger, and a typed
+  `/duel accept` or `decline` the newest, as `/clash` already does; `duels.accept` and `decline` take an
+  optional challenger. A typed answer also closes the prompt without the prompt declining the same
+  challenge again, which logged "Challenge prompt failed" on every typed answer.
 - `hmp-business` keeps the item of an existing offer. Counter stock is kept per offer, not per item, and
   `offers.set` (the manager screen's offer form and `/business offer` with an existing offer id) accepted a
   new `item` for an offer that already had stock, so a manager could shelve cheap items and withdraw or sell
