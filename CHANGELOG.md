@@ -51,6 +51,11 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 
 ### Fixed
 
+- `hmp-worldstate` builds and serialises its snapshot once for a `syncAll`, instead of once per player, so a
+  resync or the start-up push costs one `JSON.stringify` however many players are online. It answers at most
+  three `hmp-worldstate:ready` messages per player every 10 seconds, so a modified client can no longer have
+  the whole snapshot rebuilt and sent at will, and it drops a disconnected player from `syncedPlayers`, which
+  only ever grew.
 - `hmp-houses` and `hmp-progression` announce a ledger transaction once. Two calls with the same
   reference that both read it pending, or a `recover` racing the award, applied the points once but both
   raised `hmp:houses:points` or `hmp:progression:changed`, so a listener counted the award twice. The
