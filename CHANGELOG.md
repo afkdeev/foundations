@@ -51,6 +51,10 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 
 ### Fixed
 
+- `hmp-banking` checks a player's transfer access again just before a menu transfer moves money. The menu
+  checked access once, when it opened, and then waited on the account form and the confirmation; a clerk
+  whose group or grade was taken away in the meantime could still send the organization's funds. A player
+  who lost access now gets the access notice and nothing moves, as with deposits and withdrawals.
 - `hmp-audio` keeps `/audio play` to the caller's own test, as the README says. The command took any range
   up to 10,000,000 cm from any player and kept up to `maxActivePerOwner` (128) of their sounds at once, so
   one player could play any event for the whole server again and again. `play` now reaches no further than
