@@ -51,6 +51,12 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 
 ### Fixed
 
+- `hmp-progression`, `hmp-houses` and `hmp-emotes` start again after a failed start. Each kept the first
+  start's promise, rejected or not, so a database that was not ready yet when the resource started (or a
+  migration that failed once) left every later call failing with the same error until the resource was
+  restarted by hand: no experience, House points, talents or emote aliases. A failed start is now tried
+  again by the next call that needs it, as `hmp-core` does, and the `resourceStart` handler logs the failure
+  instead of leaving an unhandled rejection.
 - `hmp-banking` checks a player's transfer access again just before a menu transfer moves money. The menu
   checked access once, when it opened, and then waited on the account form and the confirmation; a clerk
   whose group or grade was taken away in the meantime could still send the organization's funds. A player
