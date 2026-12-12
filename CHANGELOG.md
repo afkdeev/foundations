@@ -51,6 +51,11 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 
 ### Fixed
 
+- `hmp-business` keeps the item of an existing offer. Counter stock is kept per offer, not per item, and
+  `offers.set` (the manager screen's offer form and `/business offer` with an existing offer id) accepted a
+  new `item` for an offer that already had stock, so a manager could shelve cheap items and withdraw or sell
+  the same number of any other registered item. A different item on an existing offer is now refused with
+  `HMP_BUSINESS_OFFER`; add a new offer for it instead.
 - `hmp-jobs` keeps a player on duty when a character switch is refused. It clocked the player out while
   answering `hmp:character:may-switch`, before it could know whether another handler, such as `hmp-banking`
   during an operation, refused the switch; the player then stayed on the same character but off duty, out
