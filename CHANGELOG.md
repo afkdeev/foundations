@@ -51,6 +51,12 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 
 ### Fixed
 
+- `hmp-inventory` no longer fails an add, remove, move or use that it has already committed when an
+  `hmp:inventory:changed` or `hmp:inventory:used` listener throws. The host rejects `Events.emit` when a
+  handler fails, and the rejection reached the caller after the items had moved: a bank withdrawal then
+  reversed the debit while the player kept the cash, a shop refunded a purchase whose item stayed, and a
+  deposit or sale lost the cash or item. Listener failures are now dropped once the change stands, as
+  transfers already did.
 - `hmp-worldstate` builds and serialises its snapshot once for a `syncAll`, instead of once per player, so a
   resync or the start-up push costs one `JSON.stringify` however many players are online. It answers at most
   three `hmp-worldstate:ready` messages per player every 10 seconds, so a modified client can no longer have
