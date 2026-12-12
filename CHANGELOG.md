@@ -42,6 +42,10 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 
 ### Fixed
 
+- `hmp-gauntlet` lets only the run's host stop it. `/gauntlet stop` ended the server's one run for
+  whoever typed it, so any player, in the party or not, could cancel another party's run, clear its
+  enemies and keep its score off the board. Another player's stop now leaves the run going and tells
+  them only the host can stop it; the activity's leader stays the host, as before.
 - `hmp-jobs` pays a salary when it is due on every database time zone. Payroll read `last_paid_at` as the
   text the driver returns, which is in the database session's time zone, and parsed it in the server
   process's own; when the two differed, as with a database in UTC and a server in Europe, salaries came
