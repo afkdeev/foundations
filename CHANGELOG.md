@@ -51,6 +51,11 @@ pre-`1.0.0` policy documented in [COMPATIBILITY.md](COMPATIBILITY.md#version-pol
 
 ### Fixed
 
+- `hmp-quidditch` takes a client's aim only when it is three finite numbers that point somewhere. The
+  throw, keeper block and Beater swing handlers checked `aim.x` alone, so an aim with `y` or `z` missing
+  made the launch NaN: a batted Bludger was put back at the centre of the pitch every tick for the rest
+  of the match, and the quaffle was given a NaN velocity. A partial aim is now ignored: a throw does not
+  happen, and a block or swing uses its usual direction away from the player.
 - `hmp-duels` answers the right challenge when two are waiting. A player challenged by two others could
   answer neither: Accept and Decline, from the prompt or typed, did nothing while more than one challenge
   stood, until both expired. The prompt now answers the challenge from its own challenger, and a typed
